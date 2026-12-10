@@ -127,3 +127,10 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# Project-specific
+output/
+.DS_Store
+data/wiot.xlsb
+*conflicted copy*
+*.bak
