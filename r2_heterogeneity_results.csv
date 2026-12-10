@@ -1,0 +1,21 @@
+net,kind,nbar,q,R,nmin
+"Multi-tier (w=4,D=20,p=.15)",homogeneous,1.0,0.0,0.02522311557788945,
+"Multi-tier (w=4,D=20,p=.15)",homogeneous,2.0,0.0,0.1508386934673367,
+"Multi-tier (w=4,D=20,p=.15)",homogeneous,3.0,0.0,0.2915281407035176,
+"Multi-tier (w=4,D=20,p=.15)",homogeneous,4.0,0.0,0.4020698492462312,
+"Multi-tier (w=4,D=20,p=.15)",homogeneous,5.0,0.0,0.47743919597989953,
+"Multi-tier (w=4,D=20,p=.15)",homogeneous,6.0,0.0,0.54778391959799,
+"Multi-tier (w=4,D=20,p=.15)",hetero(mean=4),4.0,0.0,0.4020698492462312,4.0
+"Multi-tier (w=4,D=20,p=.15)",hetero(mean=4),3.7,0.1,0.3317251256281407,1.0
+"Multi-tier (w=4,D=20,p=.15)",hetero(mean=4),4.0,0.25,0.180986432160804,1.0
+"Multi-tier (w=4,D=20,p=.15)",hetero(mean=4),4.0,0.5,0.04532160804020101,1.0
+Willems \#10,homogeneous,1.0,0.0,0.01014924623115578,
+Willems \#10,homogeneous,2.0,0.0,0.11064170854271359,
+Willems \#10,homogeneous,3.0,0.0,0.22118341708542716,
+Willems \#10,homogeneous,4.0,0.0,0.32167587939698494,
+Willems \#10,homogeneous,5.0,0.0,0.4020698492462312,
+Willems \#10,homogeneous,6.0,0.0,0.47241457286432165,
+Willems \#10,hetero(mean=4),4.0,0.0,0.32167587939698494,4.0
+Willems \#10,hetero(mean=4),3.689655172413793,0.1,0.01014924623115578,1.0
+Willems \#10,hetero(mean=4),4.0344827586206895,0.25,0.01014924623115578,1.0
+Willems \#10,hetero(mean=4),4.0,0.5,0.035272361809045236,1.0
