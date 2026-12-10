@@ -270,7 +270,7 @@ def sample_survivals(x, K, n_arr, rho, mode='correlated_all'):
         margprob = x**n_arr * np.ones(K)
         bincorr = rho * (1 - I) + I
         commonprob = bindata.bincorr2commonprob(bincorr=bincorr, margprob=margprob)
-        W = bindata.rmvbin(N=1,commonprob=commonprob)
+        W = 1 - bindata.rmvbin(N=1,commonprob=commonprob).ravel()   # rmvbin draws failures; W = survivals
     elif mode == 'correlated_all':
         N = np.sum(n_arr)
         I = np.eye(N)
@@ -282,7 +282,7 @@ def sample_survivals(x, K, n_arr, rho, mode='correlated_all'):
         j = 0
 
         for i in range(K):
-            W[i] = U[j:j + n_arr[i]].prod()
+            W[i] = 1 - U.ravel()[j:j + n_arr[i]].prod()   # product survives unless all its suppliers fail
             j += n_arr[i]
 
     return W
@@ -303,9 +303,9 @@ def estimate(A, n, eps, T, x, intervention_idx, mode='survival_probability', y=1
         if len(intervention_idx) > 0:
             W[intervention_idx] = 1
 
-        Z = W
-        for _ in range(100):
-            Z_old = Z
+        Z = W.copy()
+        for _ in range(K + 1):   # fixed point reached within depth+1 sweeps
+            Z_old = Z.copy()
             for i in range(K):
                 Z[i] = np.prod(Z[AY[i, :].nonzero()[0]]) * W[i]
             
@@ -330,11 +330,14 @@ def number_of_failures_lp(A, n, x, y, intervention_idx, intervention_value=0):
     u = np.power(x, n_arr)
 
     u[intervention_idx] = np.power(intervention_value, n_arr[intervention_idx])
+    u = u.astype(float).reshape(K, 1)   # column vector: avoids (K,1)+(K,) broadcasting to a KxK constraint
 
     beta = cp.Variable((K, 1))
     objective = cp.Maximize(cp.sum(beta))
 
-    constraints = [beta >= 0, beta <= ones, beta <= y * (A.T @ beta) + u]
+    # Code convention A[i,j]=1 iff i requires j, so (A @ beta)_i sums over the inputs of i.
+    # (Paper's eq. (lp) is written with the supplier->customer matrix A_paper = A.T.)
+    constraints = [beta >= 0, beta <= ones, beta <= y * (A @ beta) + u]
 
     prob = cp.Problem(objective, constraints)
     result = prob.solve()
@@ -408,10 +411,10 @@ def resilience_lb_lp(A, eps, y, n):
 
     objective = cp.Minimize(cp.sum(gamma))
 
-    constraints = [gamma >= 0, (np.eye(K) - y * A) @ gamma >= 1]
+    constraints = [gamma >= 0, (np.eye(K) - y * A.T) @ gamma >= 1]   # dual of number_of_failures_lp (code convention)
 
     prob = cp.Problem(objective, constraints)
-    result = ((1 - eps) / prob.solve())**1/n
+    result = ((1 - eps) / prob.solve())**(1 / int(n))
 
     gamma_dict = {i: gamma.value[i] for i in range(K)}
 
@@ -476,7 +479,7 @@ def rei(A, eps, y, n, x, x_new):
     for i in range(K):
         p_end = number_of_failures_lp(A, n, x, y, [i], intervention_value=x_new)
 
-        PI[i] = p_start - p_end / (x_new - x)
+        PI[i] = (p_start - p_end) / (x_new - x)
 
     REI = np.max(np.abs(PI))
 
@@ -485,7 +488,8 @@ def rei(A, eps, y, n, x, x_new):
 def rei_ttr_katz(A, eps, y, n, x):
     n_arr = get_n(n, A)
 
-    katz_reverse = np.linalg.inv(np.eye(A.shape[0]) - y * A) @ np.ones((A.shape[0], 1))
+    # Katz centrality on G^R (paper: (I - y A_paper)^{-1} 1 with A_paper = A.T): downstream reach.
+    katz_reverse = np.linalg.inv(np.eye(A.shape[0]) - y * A.T) @ np.ones((A.shape[0], 1))
 
     max_katz = np.max(katz_reverse)
 
@@ -495,7 +499,8 @@ def rei_ttr_katz(A, eps, y, n, x):
 
 def rei_ttr_katz_auc(A, eps, y):
 
-    katz_reverse = np.linalg.inv(np.eye(A.shape[0]) - y * A) @ np.ones((A.shape[0], 1))
+    # Katz centrality on G^R (paper: (I - y A_paper)^{-1} 1 with A_paper = A.T): downstream reach.
+    katz_reverse = np.linalg.inv(np.eye(A.shape[0]) - y * A.T) @ np.ones((A.shape[0], 1))
 
     max_katz = np.max(katz_reverse)
 
@@ -503,10 +508,11 @@ def rei_ttr_katz_auc(A, eps, y):
 
 def degree_distribution(A, out=True):
 
+    # out-degree in the supplier->customer flow graph = column sum in the code convention
     if out:
-        degrees = A.sum(1)
-    else:
         degrees = A.sum(0)
+    else:
+        degrees = A.sum(1)
 
     degrees += 1
 
@@ -518,10 +524,11 @@ def degree_distribution(A, out=True):
     return degrees, values, counts
 
 def powerlaw_fit(A, out=True):
+    # out-degree in the supplier->customer flow graph = column sum in the code convention
     if out:
-        degrees = A.sum(1)
-    else:
         degrees = A.sum(0)
+    else:
+        degrees = A.sum(1)
 
     r
 
@@ -555,8 +562,10 @@ def load_us_economy(args):
         values[np.where(values == '...')] = 0
         values = values.astype(np.int64)
         labels[year] = df.values[0, 2:67]
-        A[year] = (values > 0).astype(np.float64)
-        y[year] = 1 / (1e-5 + A[year].sum(0).max())
+        # BEA rows = commodities (inputs), columns = using industries; transpose to the code
+        # convention A[i,j]=1 iff product i requires product j (row i = inputs of i).
+        A[year] = (values > 0).astype(np.float64).T
+        y[year] = 1 / (1e-5 + max(A[year].sum(0).max(), A[year].sum(1).max()))  # y_max = 1/(max{m,mu}+1e-5)
    
 
     return A, y, labels
@@ -578,8 +587,10 @@ def load_msom_willems(args):
     for i, idx in enumerate(id_range):
         df = pd.read_excel('msom-willems.xls', sheet_name=f"{'0' if idx < 10 else ''}{idx}_LL")
         G = nx.from_pandas_edgelist(df, 'sourceStage', 'destinationStage', create_using=nx.DiGraph)
-        A[idx] = nx.to_numpy_array(G).astype(np.float64)
-        y[idx] = 1 / (1e-5 + A[idx].sum(0).max())
+        # sheet edges: sourceStage -> destinationStage (supplier -> customer). Transpose to the code
+        # convention A[i,j]=1 iff product i requires product j (row i = inputs of i).
+        A[idx] = nx.to_numpy_array(G).astype(np.float64).T
+        y[idx] = 1 / (1e-5 + max(A[idx].sum(0).max(), A[idx].sum(1).max()))  # y_max = 1/(max{m,mu}+1e-5)
 
         df_stat = pd.read_excel('msom-willems.xls', sheet_name=f"{'0' if idx < 10 else ''}{idx}_SD")
         
@@ -628,7 +639,7 @@ def load_random(args):
         if args.name == 'rdag':
             A[r] = np.triu(A[r])
 
-        y[r] = 1 / (1e-5 + A[r].sum(0).max())
+        y[r] = 1 / (1e-5 + max(A[r].sum(0).max(), A[r].sum(1).max()))  # y_max = 1/(max{m,mu}+1e-5)
         labels[r] = []
 
     return A, y, labels
@@ -658,10 +669,11 @@ def load_wiot(args):
     for country in countries:
         start, end = indices[country]
         values = df.values[start:end+1, start+1:end+2].astype(np.float64)
-        A[country] = (values > 0).astype(np.float64)
+        # WIOT rows = supplying sectors, columns = using sectors; transpose to the code convention.
+        A[country] = (values > 0).astype(np.float64).T
         idx = np.arange(A[country].shape[0])
         A[country][idx, idx] = 0
-        y[country] = 1 / (1e-5 + A[country].sum(0).max())
+        y[country] = 1 / (1e-5 + max(A[country].sum(0).max(), A[country].sum(1).max()))  # y_max = 1/(max{m,mu}+1e-5)
         labels[country] = df.values[start:end+1, 1]
     # import pdb; pdb.set_trace()
 
@@ -782,7 +794,7 @@ def resilience_scatter(args, A, y, labels):
                 'Resilience (MC) AUC': estimate_resilience_auc(A[key], args.n, T=1000, intervention_idx=[], y=y[key], num_linspace=10),
                 'Number of Raw Products': num_raw_products,
                 'Number of Tiers': int(labels[key].split('/')[1]) if args.name == 'msom_willems' else -1,
-                'Max out-degree': A[key].sum(1).max()
+                'Max out-degree': A[key].sum(0).max()   # mu: max #products requiring one product
             })
 
         df = pd.DataFrame(results)
@@ -794,7 +806,7 @@ def resilience_scatter(args, A, y, labels):
     if args.name == 'msom_willems':
         df['Number of Tiers'] = df['Network ID'].apply(lambda x: int(labels[x].split('/')[1]))
 
-    df['Max out-degree'] = df['Network ID'].apply(lambda x: A[x].sum(1).max())
+    df['Max out-degree'] = df['Network ID'].apply(lambda x: A[x].sum(0).max())
 
     for col in df.columns:
         df["log-" + col] = np.log(df[col])
@@ -828,14 +840,14 @@ def resilience_scatter(args, A, y, labels):
     # Stata-like table
 
     # TTR
-    est = brute_force_ols('log-REI (TTR) AUC', ['log-Resilience (MC) AUC', 'log-Network Size', 'log-Number of Raw Products', 'log-Max out-degree'], df)
+    est, _ = brute_force_ols('log-REI (TTR) AUC', ['log-Resilience (MC) AUC', 'log-Network Size', 'log-Number of Raw Products', 'log-Max out-degree'], df)
 
     stargazer = Stargazer([est])
 
     with open(f'results_{args.name}_ttr.tex', 'w') as f:
         f.write(stargazer.render_latex())
 
-    est = brute_force_ols('log-Resilience (MC) AUC', ['log-Network Size', 'log-Number of Raw Products', 'log-Max out-degree'], df)
+    est, _ = brute_force_ols('log-Resilience (MC) AUC', ['log-Network Size', 'log-Number of Raw Products', 'log-Max out-degree'], df)
 
     stargazer = Stargazer([est])
 
