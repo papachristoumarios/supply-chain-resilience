@@ -1,6 +1,13 @@
 """Monte Carlo resilience of Willems #1-#3 under correlated failures (data for Figure EC.5, panels a-c).
 
-Modes (Bahadur / exchangeable pairwise correlation rho, n suppliers per product, x = supplier failure prob.):
+Failure model: exchangeable binary failure indicators with marginal x and pairwise correlation rho
+(n suppliers per product, x = supplier failure probability). For rho > 0 they are drawn with
+bindata.rmvbin (thresholded latent multivariate normal); for rho < 0 with the exact exchangeable
+sampler exch_negative below. Both match the marginals and pairwise correlations only; higher-order
+dependence is NOT the Bahadur parameterization used for the bounds (an exchangeable pairwise-only
+Bahadur law on d units is valid only for rho <= 2/d). See Appendix EC.9.5.
+
+Modes:
   correlated_suppliers : the n suppliers of each product are correlated; products independent (within-product).
   correlated_products  : spontaneous product failures Y_i (marginal x^n) are correlated across the K products;
                          suppliers within a product independent (between-product).
