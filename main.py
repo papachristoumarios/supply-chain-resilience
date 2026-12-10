@@ -326,13 +326,10 @@ def estimate(A, n, eps, T, x, intervention_idx, mode='survival_probability', y=1
 def number_of_failures_lp(A, n, x, y, intervention_idx, intervention_value=0):
     K = A.shape[0]
     n_arr = get_n(n, A)
-    if isinstance(x, float):
-        ones = np.ones((K, 1))
-        u = (x**n_arr) * ones
-    else:
-        u = x**n_arr
+    ones = np.ones((K, 1))
+    u = np.power(x, n_arr)
 
-    u[intervention_idx] = intervention_value**n
+    u[intervention_idx] = np.power(intervention_value, n_arr[intervention_idx])
 
     beta = cp.Variable((K, 1))
     objective = cp.Maximize(cp.sum(beta))
@@ -354,8 +351,8 @@ def resilience_correlation(args, A, y, labels):
 
         results = []
         for key in sorted(A.keys()):
-            # for mode in ['correlated_suppliers', 'correlated_products', 'correlated_all']:
-            for mode in ['correlated_all']:
+            for mode in ['correlated_suppliers', 'correlated_products', 'correlated_all']:
+            # for mode in ['correlated_all']:
                 x_hi = 1
 
                 for rho in rho_range:
@@ -421,18 +418,53 @@ def resilience_lb_lp(A, eps, y, n):
     return result, gamma_dict
 
 def resilience_ub(A, eps, y, n):
-    if not n.isnumeric():
-        raise ValueError(f'Only numeric values of n are supported, got {n}')    
+    if isinstance(n, str):
+        if not n.isnumeric():
+            raise ValueError(f'Only numeric values of n are supported, got {n}')
+        n = int(n)
 
     K = A.shape[0]
-    r = np.sum(np.sum(A, 1) == 0)
+    r = int(np.sum(np.sum(A, 1) == 0))   # raw products: no inputs (zero row-sum)
 
     print(f'K = {K}, r = {r}')
 
-    num = (1 - eps) * K
-    den = np.sqrt(2) * r**(3/2) + np.sqrt(r * np.log(K))
+    # Corrected raw-count ceiling: F >= F_R ~ Bin(r, x^n); a lower-tail Hoeffding
+    # certifies infeasibility at r x^n = eps K + sqrt(r log K / 2), giving
+    #   R_G(eps) <= (eps K / r + sqrt(log K / 2r))^(1/n).
+    val = eps * K / r + np.sqrt(np.log(K) / (2 * r))
+    return val**(1.0 / n), r
 
-    return (num / den)**(1/n), r
+
+def resilience_lb_theorem1(A, eps, n):
+    """Corrected Theorem 1 (parameter-form) lower bound, for DAGs.
+
+    Uses the downstream-flow graph F = A.T (edge i -> j iff i is an input to j).
+      mu      = max out-degree in flow (= max #products depending on a single one)
+      D       = depth (longest directed path)
+      c       = #final goods (sinks, zero out-degree in flow)
+      Delta   = max{mu^D, D} + c     (parameter cap on the max downstream reach)
+      Delta_a = max_i |descendants(i)| (the *actual* max reach; tighter)
+    Returns (lb_param, lb_reach, info), the parameter-cap and actual-reach LBs:
+      lb = (eps / Delta - sqrt(log K / 2K))^(1/n), clipped at 0.
+    """
+    if isinstance(n, str):
+        n = int(n)
+    K = A.shape[0]
+    F = (np.asarray(A).T > 0).astype(int)               # downstream-flow adjacency
+    G = nx.from_numpy_array(F, create_using=nx.DiGraph)
+    mu = int(F.sum(1).max()) if F.sum() > 0 else 0       # max out-degree (flow)
+    c = int(np.sum(F.sum(1) == 0))                       # finals (sinks)
+    if not nx.is_directed_acyclic_graph(G):
+        return None, None, dict(mu=mu, c=c, D=None, Delta=None,
+                                Delta_actual=None, is_dag=False)
+    D = nx.dag_longest_path_length(G)
+    Delta = (max(mu ** D, D) if D >= 1 else 1) + c       # parameter cap
+    Delta_actual = max((1 + len(nx.descendants(G, i)) for i in G.nodes()), default=1)
+    corr = np.sqrt(np.log(K) / (2 * K))
+    lb_param = max(eps / Delta - corr, 0.0) ** (1.0 / n)
+    lb_reach = max(eps / Delta_actual - corr, 0.0) ** (1.0 / n)
+    return lb_param, lb_reach, dict(mu=mu, c=c, D=D, Delta=Delta,
+                                    Delta_actual=Delta_actual, is_dag=True)
 
 def rei(A, eps, y, n, x, x_new):
 
@@ -961,14 +993,16 @@ if __name__ == '__main__':
     elif args.name == 'wiot':
         A, y, labels = load_wiot(args)
 
+    import pdb; pdb.set_trace()
+
    
-    expected_number_of_failures_vs_lp(args, A, y)
-    resilience_lb_vs_key(args, A, y, labels)
-    resilience_lb_vs_y(args, A, y, labels)
-    resilience_monte_carlo_vs_eps(args, A)
-    resilience_monte_carlo_vs_intervention(args, A)
+    # expected_number_of_failures_vs_lp(args, A, y)
+    # resilience_lb_vs_key(args, A, y, labels)
+    # resilience_lb_vs_y(args, A, y, labels)
+    # resilience_monte_carlo_vs_eps(args, A)
+    # resilience_monte_carlo_vs_intervention(args, A)
     resilience_correlation(args, A, y, labels)
-    resilience_scatter(args, A, y, labels)
+    # resilience_scatter(args, A, y, labels)
 
 
 
