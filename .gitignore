@@ -134,3 +134,4 @@ output/
 data/wiot.xlsb
 *conflicted copy*
 *.bak
+data/wiot_subset.npz
