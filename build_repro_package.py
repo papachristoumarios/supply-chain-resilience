@@ -2,7 +2,7 @@
 
 Usage: python build_repro_package.py [destination]   (default: ../reproducibility_package)
 
-The package is this repository without archive/, the BEA/WIOT data, git history or the
+The package is this repository without the BEA/WIOT data, git history or the
 repository-only parts of README.md, with an anonymous LICENSE and the Excel last-user record
 of the Willems data scrubbed.
 """

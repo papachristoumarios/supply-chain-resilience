@@ -37,8 +37,8 @@ data/          input data (see data/README.md)
 output/        generated figures and tables (not committed)
 ```
 <!-- repo-only -->
-`archive/` holds exploratory scripts and notebooks from earlier revision rounds that are not used
-by the current paper. They are kept as they were and are not maintained (see `archive/README.md`).
+Exploratory scripts and notebooks from earlier revision rounds, including the former interactive
+driver of `main.py`, were removed; restore them with `git checkout pre-archive-removal -- archive/`.
 `build_repro_package.py` builds the anonymized reproducibility package in `../reproducibility_package`.
 <!-- /repo-only -->
 
