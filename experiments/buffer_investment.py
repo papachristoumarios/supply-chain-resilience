@@ -1,14 +1,21 @@
-import os, sys
+import os
+import sys
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 os.chdir(_ROOT)  # paths below are relative to the repository root
 os.makedirs("output", exist_ok=True)
-import numpy as np, networkx as nx, pandas as pd, resilience.core as M
 import matplotlib
+import networkx as nx
+import numpy as np
+import pandas as pd
+
+import resilience.core as core  # noqa: F401 (sets the plot style)
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt, seaborn as sns
+import matplotlib.pyplot as plt
+import seaborn as sns
+
 from resilience.yaware import mc_resilience_y
 
 eps, n = 0.2, 1
@@ -34,19 +41,24 @@ def load_willems(idx):
     G = nx.from_pandas_edgelist(
         df, "sourceStage", "destinationStage", create_using=nx.DiGraph
     )
-    # sheet edges: sourceStage -> destinationStage (supplier -> customer). Transpose to the code
-    # convention A[i,j]=1 iff product i requires product j (row i = inputs of i).
+    # sheet edges: sourceStage -> destinationStage (supplier -> customer).
+    # Transpose to the code
+    # convention A[i,j]=1 iff product i requires product j (row i = inputs of
+    # i).
     return nx.to_numpy_array(G).astype(float).T
 
 
-# managerial lever: inventory coverage gamma (prob buffer outlasts a disruption) -> per-edge decoupling y = 1 - gamma
+# managerial lever: inventory coverage gamma (prob buffer outlasts a
+# disruption) -> per-edge decoupling y = 1 - gamma
 gammas = np.round(np.linspace(0.0, 0.98, 40), 4)
 nets = [
     (
         "Multi-tier sub",
         multitier(4, 20, 0.15, 2),
         0.6,
-    ),  # subcritical/resilient multi-tier configuration (pr=0.6); 3rd entry = mu
+        # subcritical/resilient multi-tier configuration (pr=0.6); 3rd entry =
+        # mu
+    ),
     (
         "Multi-tier sup",
         multitier(8, 10, 0.30, 2),
@@ -68,7 +80,8 @@ df = pd.DataFrame(rows)
 df.to_csv("results/buffer_investment_results.csv", index=False)
 print(df.pivot(index="gamma", columns="net", values="R").round(3).to_string())
 
-# ---- figure: resilience vs buffer investment, twin top axis = induced decoupling y ----
+# ---- figure: resilience vs buffer investment, twin top axis = induced
+# decoupling y ----
 sns.set_theme()
 plt.rc("font", size=19)
 plt.rc("axes", titlesize=21)
@@ -95,7 +108,8 @@ for k, (name, A, mu) in enumerate(nets):
     g = d.gamma.values
     R = d.R.values
     ax.plot(g, R, "o-", color=colors[k], label=short.get(name, name))
-    # gamma_target: smallest excess inventory at which resilience reaches the target delta_target
+    # gamma_target: smallest excess inventory at which resilience reaches the
+    # target delta_target
     gt = (
         0.0
         if R[0] >= dtar

@@ -1,19 +1,17 @@
-import pandas as pd
-import numpy as np
-import networkx as nx
-import matplotlib.pyplot as plt
-import seaborn as sns
-import matplotlib.pyplot as plt
-import matplotlib.colors as mcolors
-import cvxpy as cp
 import argparse
 import itertools
-from sklearn.linear_model import LinearRegression, HuberRegressor
+import os
+
+import bindata
+import cvxpy as cp
+import matplotlib.colors as mcolors
+import matplotlib.pyplot as plt
+import networkx as nx
+import numpy as np
+import pandas as pd
+import seaborn as sns
 import statsmodels.api as sm
 from stargazer.stargazer import Stargazer
-import os
-import collections
-import bindata
 
 FONTSIZE = 20
 FIGSIZE = 5
@@ -196,19 +194,19 @@ def get_extra_title(args):
 
 def get_extra_suptitle(args):
     if args.name == "us_econ":
-        return f"US Economy"
+        return "US Economy"
     elif args.name == "er":
         return f"ER graphs with $K = {args.er_K}$"
     elif args.name == "ba":
         return f"BA graphs with $K = {args.ba_K}$"
     elif args.name == "msom_willems":
-        return f"Supply-chain networks from Willems (2008)"
+        return "Supply-chain networks from Willems (2008)"
     elif args.name == "wiot":
-        return f"World I-O Tables"
+        return "World I-O Tables"
     elif args.name == "sf":
-        return f"Scale-free Graph"
+        return "Scale-free Graph"
     elif args.name == "rdag":
-        return f"Random DAG"
+        return "Random DAG"
 
 
 def get_label(args, key):
@@ -240,7 +238,7 @@ def draw(G, pos, measures, measure_name, ticks=None, labels=None):
     )
     nodes.set_norm(mcolors.SymLogNorm(linthresh=0.01, linscale=1, base=10))
 
-    edges = nx.draw_networkx_edges(G, pos, alpha=0.1, width=0.5)
+    nx.draw_networkx_edges(G, pos, alpha=0.1, width=0.5)
 
     plt.title(measure_name)
 
@@ -291,7 +289,8 @@ def estimate_resilience(
         )
         p_std = np.sqrt(p_est * (1 - p_est) / T)
         print(
-            f"x = {x[mid]:.3f}, Pr[S ≥ {1 - eps:.3f} * K] = {p_est:.3f} ± {p_std:.3f}"
+            f"x = {x[mid]:.3f}, Pr[S ≥ {1 - eps:.3f} * K] = {p_est:.3f} ± "
+            f"{p_std:.3f}"
         )
         if p_est < lb:
             hi = mid - 1
@@ -348,9 +347,9 @@ def sample_survivals(x, K, n_arr, rho, mode="correlated_all"):
     elif mode == "correlated_suppliers":
         W = np.zeros(K)
         for i, n in enumerate(n_arr):
-            I = np.eye(n)
+            eye = np.eye(n)
             margprob = x * np.ones(n)
-            bincorr = rho * (1 - I) + I
+            bincorr = rho * (1 - eye) + eye
             commonprob = bindata.bincorr2commonprob(
                 bincorr=bincorr, margprob=margprob
             )
@@ -361,9 +360,9 @@ def sample_survivals(x, K, n_arr, rho, mode="correlated_all"):
                 ).prod()
             )
     elif mode == "correlated_products":
-        I = np.eye(K)
+        eye = np.eye(K)
         margprob = x**n_arr * np.ones(K)
-        bincorr = rho * (1 - I) + I
+        bincorr = rho * (1 - eye) + eye
         commonprob = bindata.bincorr2commonprob(
             bincorr=bincorr, margprob=margprob
         )
@@ -372,9 +371,9 @@ def sample_survivals(x, K, n_arr, rho, mode="correlated_all"):
         )  # rmvbin draws failures; W = survivals
     elif mode == "correlated_all":
         N = np.sum(n_arr)
-        I = np.eye(N)
+        eye = np.eye(N)
         margprob = x * np.ones(N)
-        bincorr = rho * (1 - I) + I
+        bincorr = rho * (1 - eye) + eye
         commonprob = bindata.bincorr2commonprob(
             bincorr=bincorr, margprob=margprob
         )
@@ -455,8 +454,10 @@ def number_of_failures_lp(A, n, x, y, intervention_idx, intervention_value=0):
     beta = cp.Variable((K, 1))
     objective = cp.Maximize(cp.sum(beta))
 
-    # Code convention A[i,j]=1 iff i requires j, so (A @ beta)_i sums over the inputs of i.
-    # (Paper's eq. (lp) is written with the supplier->customer matrix A_paper = A.T.)
+    # Code convention A[i,j]=1 iff i requires j, so (A @ beta)_i sums over the
+    # inputs of i.
+    # (Paper's eq. (lp) is written with the supplier->customer matrix A_paper =
+    # A.T.)
     constraints = [beta >= 0, beta <= ones, beta <= y * (A @ beta) + u]
 
     prob = cp.Problem(objective, constraints)
@@ -592,7 +593,8 @@ def resilience_ub(A, eps, y, n):
 
     print(f"K = {K}, r = {r}")
 
-    # Corrected raw-count ceiling: F >= F_R ~ Bin(r, x^n); a lower-tail Hoeffding
+    # Corrected raw-count ceiling: F >= F_R ~ Bin(r, x^n); a lower-tail
+    # Hoeffding
     # certifies infeasibility at r x^n = eps K + sqrt(r log K / 2), giving
     #   R_G(eps) <= (eps K / r + sqrt(log K / 2r))^(1/n).
     val = eps * K / r + np.sqrt(np.log(K) / (2 * r))
@@ -602,11 +604,12 @@ def resilience_ub(A, eps, y, n):
 def resilience_lb_theorem1(A, eps, n):
     """Corrected Theorem 1 (parameter-form) lower bound, for DAGs.
 
-    Uses the downstream-flow graph F = A.T (edge i -> j iff i is an input to j).
-      mu      = max out-degree in flow (= max #products depending on a single one)
+    Uses the downstream-flow graph F = A.T (edge i -> j iff i is an input
+    to j).
+      mu      = max out-degree in flow (= max #products depending on one)
       D       = depth (longest directed path)
       c       = #final goods (sinks, zero out-degree in flow)
-      Delta   = max{mu^D, D} + c     (parameter cap on the max downstream reach)
+      Delta   = max{mu^D, D} + c  (parameter cap on the max downstream reach)
       Delta_a = max_i |descendants(i)| (the *actual* max reach; tighter)
     Returns (lb_param, lb_reach, info), the parameter-cap and actual-reach LBs:
       lb = (eps / Delta - sqrt(log K / 2K))^(1/n), clipped at 0.
@@ -670,7 +673,8 @@ def rei(A, eps, y, n, x, x_new):
 def rei_ttr_katz(A, eps, y, n, x):
     n_arr = get_n(n, A)
 
-    # Katz centrality on G^R (paper: (I - y A_paper)^{-1} 1 with A_paper = A.T): downstream reach.
+    # Katz centrality on G^R (paper: (I - y A_paper)^{-1} 1 with A_paper =
+    # A.T): downstream reach.
     katz_reverse = np.linalg.inv(np.eye(A.shape[0]) - y * A.T) @ np.ones(
         (A.shape[0], 1)
     )
@@ -684,7 +688,8 @@ def rei_ttr_katz(A, eps, y, n, x):
 
 def rei_ttr_katz_auc(A, eps, y):
 
-    # Katz centrality on G^R (paper: (I - y A_paper)^{-1} 1 with A_paper = A.T): downstream reach.
+    # Katz centrality on G^R (paper: (I - y A_paper)^{-1} 1 with A_paper =
+    # A.T): downstream reach.
     katz_reverse = np.linalg.inv(np.eye(A.shape[0]) - y * A.T) @ np.ones(
         (A.shape[0], 1)
     )
@@ -696,7 +701,8 @@ def rei_ttr_katz_auc(A, eps, y):
 
 def degree_distribution(A, out=True):
 
-    # out-degree in the supplier->customer flow graph = column sum in the code convention
+    # out-degree in the supplier->customer flow graph = column sum in the code
+    # convention
     if out:
         degrees = A.sum(0)
     else:
@@ -713,7 +719,8 @@ def degree_distribution(A, out=True):
 
 
 def powerlaw_fit(A, out=True):
-    # out-degree in the supplier->customer flow graph = column sum in the code convention
+    # out-degree in the supplier->customer flow graph = column sum in the code
+    # convention
     if out:
         degrees = A.sum(0)
     else:
@@ -726,7 +733,8 @@ def fit_degree_distribution(A, args, out=True):
 
     plt.figure(figsize=(FIGSIZE, FIGSIZE))
     plt.title(
-        f"{'Outdegree' if out else 'Indegree'} Distribution for US {get_extra_suptitle(args)}"
+        f"{'Outdegree' if out else 'Indegree'} Distribution for US "
+        f"{get_extra_suptitle(args)}"
     )
     plt.xlabel("Degree (log)")
     plt.ylabel("Frequency (log)")
@@ -764,8 +772,10 @@ def load_us_economy(args):
         values[np.where(values == "...")] = 0
         values = values.astype(np.int64)
         labels[year] = df.values[0, 2:67]
-        # BEA rows = commodities (inputs), columns = using industries; transpose to the code
-        # convention A[i,j]=1 iff product i requires product j (row i = inputs of i).
+        # BEA rows = commodities (inputs), columns = using industries;
+        # transpose to the code
+        # convention A[i,j]=1 iff product i requires product j (row i = inputs
+        # of i).
         A[year] = (values > 0).astype(np.float64).T
         y[year] = 1 / (
             1e-5 + max(A[year].sum(0).max(), A[year].sum(1).max())
@@ -798,8 +808,10 @@ def load_msom_willems(args):
         G = nx.from_pandas_edgelist(
             df, "sourceStage", "destinationStage", create_using=nx.DiGraph
         )
-        # sheet edges: sourceStage -> destinationStage (supplier -> customer). Transpose to the code
-        # convention A[i,j]=1 iff product i requires product j (row i = inputs of i).
+        # sheet edges: sourceStage -> destinationStage (supplier -> customer).
+        # Transpose to the code
+        # convention A[i,j]=1 iff product i requires product j (row i = inputs
+        # of i).
         A[idx] = nx.to_numpy_array(G).astype(np.float64).T
         y[idx] = 1 / (
             1e-5 + max(A[idx].sum(0).max(), A[idx].sum(1).max())
@@ -820,7 +832,8 @@ def load_msom_willems(args):
             values + 0.2 * i,
             counts,
             0.2,
-            label=f"{get_label(args, idx)}, Num Tiers: {values.max() + 1}, Num Edges: {int(A[idx].sum())}",
+            label=f"{get_label(args, idx)}, Num Tiers: {values.max() + 1}, "
+            f"Num Edges: {int(A[idx].sum())}",
         )
 
     plt.xticks(np.arange(1, 1 + max_val), np.arange(1, 1 + max_val))
@@ -906,7 +919,8 @@ def load_wiot(args):
         values = df.values[start : end + 1, start + 1 : end + 2].astype(
             np.float64
         )
-        # WIOT rows = supplying sectors, columns = using sectors; transpose to the code convention.
+        # WIOT rows = supplying sectors, columns = using sectors; transpose to
+        # the code convention.
         A[country] = (values > 0).astype(np.float64).T
         idx = np.arange(A[country].shape[0])
         A[country][idx, idx] = 0
@@ -949,8 +963,8 @@ def resilience_lb_vs_key(args, A, y, labels):
     for key in sorted(A.keys()):
         K = A[key].shape[0]
         T_range = np.arange(K + 1)
-        I = np.eye(K, dtype=np.float64)
-        beta_katz_inverse = np.linalg.inv(I - y[key] * A[key]).sum(-1)
+        eye = np.eye(K, dtype=np.float64)
+        beta_katz_inverse = np.linalg.inv(eye - y[key] * A[key]).sum(-1)
         beta_katz_inverse_ordered_cumsum = np.cumsum(
             np.sort(beta_katz_inverse)
         )[::-1]
@@ -982,7 +996,7 @@ def resilience_lb_vs_y(args, A, y, labels):
     y_range = np.linspace(1e-5, y[key], 10)
 
     T_range = 1 + np.arange(K)
-    I = np.eye(K, dtype=np.float64)
+    eye = np.eye(K, dtype=np.float64)
 
     plt.figure(figsize=(FIGSIZE, FIGSIZE))
     plt.title(
@@ -992,7 +1006,7 @@ def resilience_lb_vs_y(args, A, y, labels):
     plt.ylabel("Resilience Lower Bound")
 
     for yy in y_range:
-        beta_katz_inverse = np.linalg.inv(I - yy * A[key]).sum(-1)
+        beta_katz_inverse = np.linalg.inv(eye - yy * A[key]).sum(-1)
         beta_katz_inverse_ordered_cumsum = np.cumsum(
             np.sort(beta_katz_inverse)
         )[::-1]
@@ -1105,14 +1119,16 @@ def resilience_scatter(args, A, y, labels):
 
     # x_range = np.linspace(X.min(), X.max(), 100).reshape(-1, 1)
 
-    # ax[0].plot(x_range, reg.predict(x_range), color='black', label=f'$R^2 = {R2:.2f}$')
+    # ax[0].plot(x_range, reg.predict(x_range), color='black', label=f'$R^2 =
+    # {R2:.2f}$')
 
     # ax[0].set_xlabel('Raw Products Ratio')
     # ax[0].set_ylabel('REI (TTR)')
 
     # ax[0].legend()
 
-    # sns.scatterplot(data=df, x='REI (TTR)', y='REI (TTS)', hue='Raw Products Ratio', size='Raw Products Ratio', ax=ax[1])
+    # sns.scatterplot(data=df, x='REI (TTR)', y='REI (TTS)', hue='Raw Products
+    # Ratio', size='Raw Products Ratio', ax=ax[1])
 
     # ax[1].get_legend().remove()
 
@@ -1167,9 +1183,9 @@ def visualize(args, A, y, labels, num_ticks=2):
     else:
         pos = nx.spring_layout(G, seed=args.seed)
 
-    I = np.eye(K)
+    eye = np.eye(K)
 
-    beta_katz_inverse = np.linalg.inv(I - y[key] * A[key]).sum(-1)
+    beta_katz_inverse = np.linalg.inv(eye - y[key] * A[key]).sum(-1)
 
     # import pdb; pdb.set_trace()
 
@@ -1203,7 +1219,8 @@ def resilience_monte_carlo_vs_eps(args, A):
 
     plt.figure(figsize=(FIGSIZE, FIGSIZE))
     plt.title(
-        f"$\\hat R_G(\\varepsilon)$ (Monte-Carlo Estimate) for {get_extra_suptitle(args)}"
+        "$\\hat R_G(\\varepsilon)$ (Monte-Carlo Estimate) for "
+        f"{get_extra_suptitle(args)}"
     )
     plt.ylabel("$\\hat R_G(\\varepsilon)$")
     plt.xlabel("$\\epsilon$")
@@ -1214,7 +1231,6 @@ def resilience_monte_carlo_vs_eps(args, A):
         R_mc = np.zeros_like(eps_range)
         area_under_curve = 0
 
-        K = A[key].shape[0]
         for i, eps in enumerate(eps_range):
             print("eps = ", eps)
             R_mc[i] = estimate_resilience(A[key], n=args.n, eps=eps, T=1000)
@@ -1236,7 +1252,8 @@ def resilience_monte_carlo_vs_eps(args, A):
 def expected_number_of_failures_vs_lp(args, A, y):
     plt.figure(figsize=(FIGSIZE, FIGSIZE))
     plt.title(
-        f"Expected Number of Failures (Monte-Carlo) vs LP Upper Bound for {get_extra_suptitle(args)}"
+        "Expected Number of Failures (Monte-Carlo) vs LP Upper Bound for "
+        f"{get_extra_suptitle(args)}"
     )
     plt.xlabel("$x$")
 
@@ -1328,7 +1345,8 @@ def resilience_monte_carlo_vs_intervention(args, A):
 
     plt.figure(figsize=(FIGSIZE, FIGSIZE))
     plt.title(
-        f"$\\hat R_G(\\varepsilon)$ (Monte-Carlo Estimate) vs. Interventions for {get_extra_suptitle(args)}"
+        "$\\hat R_G(\\varepsilon)$ (Monte-Carlo Estimate) vs. Interventions "
+        f"for {get_extra_suptitle(args)}"
     )
     plt.xlabel("Intervention Budget $T$")
     plt.ylabel("$\\hat R_G(\\varepsilon)$")
@@ -1336,9 +1354,9 @@ def resilience_monte_carlo_vs_intervention(args, A):
     for key in A.keys():
         K = A[key].shape[0]
         T_range = 1 + np.arange(K)
-        I = np.eye(K)
+        eye = np.eye(K)
 
-        beta_katz_inverse = np.linalg.inv(I - y[key] * A[key]).sum(-1)
+        beta_katz_inverse = np.linalg.inv(eye - y[key] * A[key]).sum(-1)
 
         ordering = np.argsort(-beta_katz_inverse)
         R_mc_intervention = np.zeros(len(ordering), dtype=np.float64)

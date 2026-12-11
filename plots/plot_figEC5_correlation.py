@@ -1,19 +1,22 @@
-import os, sys
+import os
+import sys
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 os.chdir(_ROOT)  # paths below are relative to the repository root
 os.makedirs("output", exist_ok=True)
-import pandas as pd, numpy as np, resilience.core as M
 import matplotlib
+import pandas as pd
+
+import resilience.core as core
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt, seaborn as sns
+import matplotlib.pyplot as plt
+import seaborn as sns
 
 df = pd.read_csv("results/results_correlation_msom_willems.csv")
-eb = pd.read_csv(
-    "results/effective_bounds_data.csv"
-)  # panel (d): effective-parameter bounds (see experiments/effective_bounds.py)
+# panel (d): effective-parameter bounds (see experiments/effective_bounds.py)
+eb = pd.read_csv("results/effective_bounds_data.csv")
 sns.set_theme()
 plt.rc("font", size=19)
 plt.rc("axes", titlesize=24)
@@ -28,7 +31,7 @@ titles = {
     "correlated_products": "Correlated products",
     "correlated_all": "All correlated",
 }
-fig, ax = plt.subplots(1, 4, figsize=(4 * M.FIGSIZE, M.FIGSIZE))
+fig, ax = plt.subplots(1, 4, figsize=(4 * core.FIGSIZE, core.FIGSIZE))
 ymin, ymax = df["Resilience (MC)"].min(), df["Resilience (MC)"].max()
 for i, mode in enumerate(modes):
     d = df[df["mode"] == mode]
@@ -46,7 +49,8 @@ for i, mode in enumerate(modes):
     ax[i].axvline(0, color="gray", ls=":", lw=1.5)
 ax[0].set_ylabel(r"$\hat R_G(\varepsilon)$")
 ax[2].legend(title="Network")
-# panel (d): effective-parameter bounds bracketing MC resilience on a synthetic resilient network
+# panel (d): effective-parameter bounds bracketing MC resilience on a synthetic
+# resilient network
 c = sns.color_palette()
 ax[3].axvspan(eb["rho"].min() - 0.008, 0, color="gray", alpha=0.12)
 ax[3].axvline(0, color="gray", ls=":", lw=1.5)

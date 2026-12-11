@@ -1,33 +1,45 @@
-"""Raw products, downstream reach and resilience on the physical Willems (2008) networks (y = 1).
+"""Raw products, downstream reach and resilience on the Willems networks.
 
-For each of the 38 networks: average resilience Rbar(y=1) with the same estimator and grids as
-Table EC.4 (experiments/y_sensitivity.Rbar_y: n = 1, 50 failure probabilities, 1,200 scenarios, 10 tolerances
-in [0.05, 0.95], confidence 1 - 1/K), the independent-failure benchmark Rbar_ind(K) (same grids and
+Uses the physical Willems (2008) networks (y = 1). For each of the 38
+networks: average resilience Rbar(y=1) with the same estimator and grids as
+Table EC.4 (experiments/y_sensitivity.rbar_y: n = 1, 50 failure
+probabilities, 1,200 scenarios, 10 tolerances in [0.05, 0.95], confidence
+1 - 1/K), the independent-failure benchmark Rbar_ind(K) (same grids and
 criterion, F ~ Bin(K, x), no network), and the structural variables
-    K, r (#products with no inputs), Delta (max downstream reach, incl. the product itself).
-Orientation follows the manuscript: A[i,j] = 1 iff product j requires product i.
+    K, r (#products with no inputs),
+    Delta (max downstream reach, incl. the product itself).
+Orientation follows the manuscript: A[i,j] = 1 iff product j requires
+product i.
 
 Regressions (OLS, HC1 robust SEs):
     (1) log Rbar ~ log(r/K)
     (2) log Rbar ~ log K + log(r/K)
     (3) log Rbar ~ log K + log(r/K) + log(Delta/K)
-    (4) log(Rbar / Rbar_ind) ~ log K + log(r/K) + log(Delta/K)      (removes the finite-K concentration effect)
-    REI: log REI(y_max) ~ log m + log K + log Rbar(y_max), from results/y_sensitivity_raw.csv at c = 1
-The manuscript's main regression table uses (3), (4) and REI; the y-sweep is in the e-companion.
-Results are cached in results/raw_products_results.csv; delete it to force a rerun.
+    (4) log(Rbar / Rbar_ind) ~ log K + log(r/K) + log(Delta/K)
+        (removes the finite-K concentration effect)
+    REI: log REI(y_max) ~ log m + log K + log Rbar(y_max),
+        from results/y_sensitivity_raw.csv at c = 1
+The manuscript's main regression table uses (3), (4) and REI; the y-sweep is
+in the e-companion. Results are cached in results/raw_products_results.csv;
+delete it to force a rerun.
 """
 
-import os, sys
+import os
+import sys
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 os.chdir(_ROOT)  # paths below are relative to the repository root
 os.makedirs("output", exist_ok=True)
 sys.path.insert(0, os.path.join(_ROOT, "experiments"))
-import numpy as np, pandas as pd, networkx as nx, statsmodels.api as sm
 from multiprocessing import Pool
+
+import networkx as nx
+import numpy as np
+import pandas as pd
+import statsmodels.api as sm
+import y_sensitivity as ys
 from scipy.stats import binom
-import y_sensitivity as Y
 
 EPS_GRID = np.linspace(0.05, 0.95, 10)
 X_GRID = np.linspace(1e-3, 1.0, 50)
@@ -44,7 +56,7 @@ def rbar_independent(K):
 
 
 def network_row(idx):
-    A = Y.load_willems(idx)
+    A = ys.load_willems(idx)
     K = A.shape[0]
     G = nx.from_numpy_array((A > 0).astype(int), create_using=nx.DiGraph)
     reach = np.array([1 + len(nx.descendants(G, i)) for i in range(K)])
@@ -55,7 +67,7 @@ def network_row(idx):
         Delta=int(reach.max()),
         m=int(max(A.sum(0).max(), 1)),
         mu=int(A.sum(1).max()),
-        Rbar=Y.Rbar_y(A, 1, 1.0, EPS_GRID),
+        Rbar=ys.rbar_y(A, 1, 1.0, EPS_GRID),
         Rbar_ind=rbar_independent(K),
     )
 
@@ -105,19 +117,25 @@ if __name__ == "__main__":
     ]
     for k, ((name, _, cols), f) in enumerate(zip(specs, fits), 1):
         print(
-            f"({k}) {name} ~ {' + '.join(cols)}: N={int(f.nobs)} R2={f.rsquared:.3f}  "
+            f"({k}) {name} ~ {' + '.join(cols)}: N={int(f.nobs)} "
+            f"R2={f.rsquared:.3f}  "
             + "  ".join(
-                f"{c}={f.params[c]:.3f} (se {f.bse[c]:.3f}, p={f.pvalues[c]:.2g})"
+                f"{c}={f.params[c]:.3f} (se {f.bse[c]:.3f}, "
+                f"p={f.pvalues[c]:.2g})"
                 for c in cols
             )
         )
     print(
-        f"\nRbar/Rbar_ind: mean={(d.Rbar / d.Rbar_ind).mean():.3f}, range [{(d.Rbar / d.Rbar_ind).min():.3f}, {(d.Rbar / d.Rbar_ind).max():.3f}]"
+        f"\nRbar/Rbar_ind: mean={(d.Rbar / d.Rbar_ind).mean():.3f}, range "
+        f"[{(d.Rbar / d.Rbar_ind).min():.3f}, "
+        f"{(d.Rbar / d.Rbar_ind).max():.3f}]"
     )
     print(
-        f"corr(log r/K, log Delta/K) = {np.corrcoef(X['log(r/K)'], X['log(Delta/K)'])[0, 1]:.2f}"
+        "corr(log r/K, log Delta/K) = "
+        f"{np.corrcoef(X['log(r/K)'], X['log(Delta/K)'])[0, 1]:.2f}"
     )
-    # REI column (column (3) of Table 1): Table EC.4 data (results/y_sensitivity_raw.csv) at y = y_max (c = 1)
+    # REI column (column (3) of Table 1): Table EC.4 data
+    # (results/y_sensitivity_raw.csv) at y = y_max (c = 1)
     t = pd.read_csv("results/y_sensitivity_raw.csv")
     t = t[t.c == 1.0]
     XR = pd.DataFrame(
@@ -132,13 +150,16 @@ if __name__ == "__main__":
         "REI: log REI(y_max) ~ log m + log K + log Rbar(y_max): N=%d R2=%.3f  "
         % (rei.nobs, rei.rsquared)
         + "  ".join(
-            f"{c}={rei.params[c]:.3f} (se {rei.bse[c]:.3f}, p={rei.pvalues[c]:.2g})"
+            f"{c}={rei.params[c]:.3f} (se {rei.bse[c]:.3f}, "
+            f"p={rei.pvalues[c]:.2g})"
             for c in XR.columns
         )
     )
-    # LaTeX body for the main regression table: columns (1) = spec (3), (2) = spec (4), (3) = REI
+    # LaTeX body for the main regression table: columns (1) = spec (3), (2) =
+    # spec (4), (3) = REI
     print(
-        "\n% LaTeX rows: columns (1) log Rbar(1), (2) log Rbar(1)/Rbar_ind, (3) log REI(y_max)"
+        "\n% LaTeX rows: columns (1) log Rbar(1), (2) log Rbar(1)/Rbar_ind, "
+        "(3) log REI(y_max)"
     )
     cols3 = [fits[2], fits[3], rei]
     for lab, c in [

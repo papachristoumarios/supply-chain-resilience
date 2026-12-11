@@ -1,13 +1,17 @@
 """Build the anonymized reproducibility package from this repository.
 
-Usage: python build_repro_package.py [destination]   (default: ../reproducibility_package)
+Usage: python build_repro_package.py [destination]
+       (default destination: ../reproducibility_package)
 
 The package is this repository without the BEA/WIOT data, git history or the
-repository-only parts of README.md, with an anonymous LICENSE and the Excel last-user record
-of the Willems data scrubbed.
+repository-only parts of README.md, with an anonymous LICENSE and the Excel
+last-user record of the Willems data scrubbed.
 """
 
-import os, re, shutil, sys
+import os
+import re
+import shutil
+import sys
 
 REPO = os.path.dirname(os.path.abspath(__file__))
 DST = (
@@ -20,10 +24,11 @@ DIRS = ["resilience", "experiments", "plots", "tables", "results"]
 FILES = ["requirements.txt", "run_all.sh"]
 DATA_README = """# Data
 
-`msom-willems.xls`: the 38 real-world multi-echelon supply chains of Willems, S. P. (2008),
-"Data set—Real-world multiechelon supply chains used for inventory optimization",
-*Manufacturing & Service Operations Management* 10(1):19–23. Sheet `NN_LL` holds the edge list
-of network `NN` (`sourceStage -> destinationStage`) and sheet `NN_SD` the stage depths.
+`msom-willems.xls`: the 38 real-world multi-echelon supply chains of
+Willems, S. P. (2008), "Data set—Real-world multiechelon supply chains used
+for inventory optimization", *Manufacturing & Service Operations
+Management* 10(1):19–23. Sheet `NN_LL` holds the edge list of network `NN`
+(`sourceStage -> destinationStage`) and sheet `NN_SD` the stage depths.
 """
 IDENTIFYING = re.compile(
     rb"Marios|Papachristou|Rahimian|Azadegan|/Users/|Dropbox|mpapachr", re.I
@@ -51,12 +56,14 @@ def build():
     )
     readme = readme.replace(
         "# Structural Measures of Resilience for Supply Chains: code",
-        '# Reproducibility package: "Structural Measures of Resilience for Supply Chains"',
+        '# Reproducibility package: "Structural Measures of Resilience for '
+        'Supply Chains"',
     )
     open(os.path.join(DST, "README.md"), "w").write(readme)
     open(os.path.join(DST, "data", "README.md"), "w").write(DATA_README)
 
-    # Willems data: overwrite the Excel last-user (WRITEACCESS) record in place, same length.
+    # Willems data: overwrite the Excel last-user (WRITEACCESS) record in
+    # place, same length.
     b = open(os.path.join(REPO, "data", "msom-willems.xls"), "rb").read()
     name = b"Marios Papachristou"
     if name in b:

@@ -1,14 +1,20 @@
-import os, sys
+import os
+import sys
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 os.chdir(_ROOT)  # paths below are relative to the repository root
 os.makedirs("output", exist_ok=True)
-import numpy as np, networkx as nx, pandas as pd, time
+import time
+
 import matplotlib
+import networkx as nx
+import numpy as np
+import pandas as pd
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt, seaborn as sns
+import matplotlib.pyplot as plt
+import seaborn as sns
 
 eps, N = 0.2, 4  # N suppliers per product
 
@@ -33,8 +39,10 @@ def load_willems(idx):
     G = nx.from_pandas_edgelist(
         df, "sourceStage", "destinationStage", create_using=nx.DiGraph
     )
-    # sheet edges: sourceStage -> destinationStage (supplier -> customer). Transpose to the code
-    # convention A[i,j]=1 iff product i requires product j (row i = inputs of i).
+    # sheet edges: sourceStage -> destinationStage (supplier -> customer).
+    # Transpose to the code
+    # convention A[i,j]=1 iff product i requires product j (row i = inputs of
+    # i).
     return nx.to_numpy_array(G).astype(float).T
 
 
@@ -45,11 +53,15 @@ def topo_inputs(A):
     return list(nx.topological_sort(G)), [np.where(Af[i])[0] for i in range(K)]
 
 
-def R_spec(A, topo, inputs, n, phi, L, h, mode, T=1200, seed=0):
-    """Region shocks (mode='regional') vs location-blind independent failures (mode='independent'),
-    at specialization level phi. Each product i has home region h[i]; each supplier sits in the home
-    region w.p. phi, else in a random region. A region is struck w.p. x; a supplier fails iff its region
-    is struck. Product fails iff all n suppliers fail; then cascade at y=1."""
+def resilience_spec(A, topo, inputs, n, phi, L, h, mode, T=1200, seed=0):
+    """Resilience under region shocks at specialization level phi.
+
+    Compares region shocks (mode='regional') with location-blind independent
+    failures (mode='independent'). Each product i has home region h[i]; each
+    supplier sits in the home region w.p. phi, else in a random region. A
+    region is struck w.p. x; a supplier fails iff its region is struck.
+    Product fails iff all n suppliers fail; then cascade at y=1.
+    """
     rng = np.random.default_rng(seed)
     K = A.shape[0]
     conf = 1 - 1.0 / K
@@ -92,7 +104,9 @@ if "--test" in sys.argv:
         topo, inp = topo_inputs(A)
         ind = np.mean(
             [
-                R_spec(A, topo, inp, N, 0, L, h, "independent", seed=s)
+                resilience_spec(
+                    A, topo, inp, N, 0, L, h, "independent", seed=s
+                )
                 for s in range(3)
             ]
         )
@@ -100,7 +114,9 @@ if "--test" in sys.argv:
             p: round(
                 np.mean(
                     [
-                        R_spec(A, topo, inp, N, p, L, h, "regional", seed=s)
+                        resilience_spec(
+                            A, topo, inp, N, p, L, h, "regional", seed=s
+                        )
                         for s in range(3)
                     ]
                 ),
@@ -121,8 +137,10 @@ nets = [
 phis = np.round(np.linspace(0.0, 1.0, 11), 3)
 rows = []
 for name, A in nets:
-    # L = 2K total regions (dispersion at phi=0); G = K//6 distinct HOME regions, so ~6 products share
-    # a home region -> specialization creates BOTH within-product co-location and between-product clustering.
+    # L = 2K total regions (dispersion at phi=0); G = K//6 distinct HOME
+    # regions, so ~6 products share
+    # a home region -> specialization creates BOTH within-product co-location
+    # and between-product clustering.
     t0 = time.time()
     K = A.shape[0]
     L = 2 * K
@@ -131,14 +149,14 @@ for name, A in nets:
     topo, inp = topo_inputs(A)
     ind = np.mean(
         [
-            R_spec(A, topo, inp, N, 0.0, L, h, "independent", seed=s)
+            resilience_spec(A, topo, inp, N, 0.0, L, h, "independent", seed=s)
             for s in range(3)
         ]
     )
     for p in phis:
         reg = np.mean(
             [
-                R_spec(A, topo, inp, N, p, L, h, "regional", seed=s)
+                resilience_spec(A, topo, inp, N, p, L, h, "regional", seed=s)
                 for s in range(3)
             ]
         )
@@ -159,7 +177,8 @@ print(
     .to_string()
 )
 
-# ---- figure: resilience vs specialization; regional (solid) vs location-blind independent (dashed) ----
+# ---- figure: resilience vs specialization; regional (solid) vs location-blind
+# independent (dashed) ----
 sns.set_theme()
 plt.rc("font", size=19)
 plt.rc("axes", titlesize=20)
@@ -201,9 +220,18 @@ ax.legend(
     borderpad=0.3,
     framealpha=0.9,
 )
-# top axis: Ellison-Glaeser dartboard index gamma = phi^2 (exact for this construction)
-p2g = lambda p: np.clip(p, 0, None) ** 2
-g2p = lambda g: np.sqrt(np.clip(g, 0, None))
+
+
+# top axis: Ellison-Glaeser dartboard index gamma = phi^2 (exact for this
+# construction)
+def p2g(p):
+    return np.clip(p, 0, None) ** 2
+
+
+def g2p(g):
+    return np.sqrt(np.clip(g, 0, None))
+
+
 sec = ax.secondary_xaxis("top", functions=(p2g, g2p))
 sec.set_xticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])
 sec.set_xlabel(r"Dartboard index $\varphi^2$", fontsize=23)

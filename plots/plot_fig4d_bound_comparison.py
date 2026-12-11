@@ -1,19 +1,26 @@
-import os, sys
+import os
+import sys
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 os.chdir(_ROOT)  # paths below are relative to the repository root
 os.makedirs("output", exist_ok=True)
-import numpy as np, pandas as pd
 import matplotlib
+import numpy as np
+import pandas as pd
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt, seaborn as sns
+import matplotlib.pyplot as plt
+import seaborn as sns
 
-# Two-panel bound comparison (Figure 4(d)): synthetic large-K networks | empirical Willems networks.
-# Network names are annotated vertically inside each panel instead of on the x-axis.
-# The reach lower bound of Theorem 1 is shown only for the synthetic panel; on the small
-# empirical networks it is vacuous (they are either fragile or too small), so it is omitted.
+# Two-panel bound comparison (Figure 4(d)): synthetic large-K networks |
+# empirical Willems networks.
+# Network names are annotated vertically inside each panel instead of on the
+# x-axis.
+# The reach lower bound of Theorem 1 is shown only for the synthetic panel; on
+# the small
+# empirical networks it is vacuous (they are either fragile or too small), so
+# it is omitted.
 eps = 0.2
 df = pd.read_csv("results/tightness_large_results.csv")
 synth = ["MT-sub", "MT-sup", "Par. pairs ($\\Delta{=}2$)", "Two-tier (fan 3)"]

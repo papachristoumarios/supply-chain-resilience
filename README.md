@@ -73,6 +73,9 @@ it with the version in the paper. `./run_all.sh full` runs them in the right ord
   number of inputs and `mu` the maximum number of customers.
 - Resilience `R_G(eps)` is the largest failure probability at which
   `Pr[#failures <= eps K] >= 1 - 1/K`; `Rbar` averages it over the tolerance grid.
+- The code follows PEP 8 with 79-column lines; check it with `ruff format --check .` and
+  `ruff check .` (`pip install ruff`; configuration in `ruff.toml`). Variables named after the
+  paper's notation (`K`, `D`, `A`, `F`, ...) keep their capitalization.
 
 ## Reproducibility notes
 

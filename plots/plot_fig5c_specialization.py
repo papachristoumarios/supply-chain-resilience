@@ -1,17 +1,22 @@
-import os, sys
+import os
+import sys
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 os.chdir(_ROOT)  # paths below are relative to the repository root
 os.makedirs("output", exist_ok=True)
-import numpy as np, pandas as pd
 import matplotlib
+import numpy as np
+import pandas as pd
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt, seaborn as sns
+import matplotlib.pyplot as plt
+import seaborn as sns
 
-# Re-plot the specialization panel (Figure 5(c)) from the cached sweep, adding a top axis
-# for the Ellison-Glaeser dartboard index gamma = phi^2 (exact for this construction).
+# Re-plot the specialization panel (Figure 5(c)) from the cached sweep, adding
+# a top axis
+# for the Ellison-Glaeser dartboard index gamma = phi^2 (exact for this
+# construction).
 df = pd.read_csv("results/specialization_results.csv")
 order = [
     "Multi-tier sub",
@@ -62,8 +67,16 @@ ax.legend(
     borderpad=0.3,
     framealpha=0.9,
 )
-p2g = lambda p: np.clip(p, 0, None) ** 2
-g2p = lambda g: np.sqrt(np.clip(g, 0, None))
+
+
+def p2g(p):
+    return np.clip(p, 0, None) ** 2
+
+
+def g2p(g):
+    return np.sqrt(np.clip(g, 0, None))
+
+
 sec = ax.secondary_xaxis("top", functions=(p2g, g2p))
 sec.set_xticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])
 sec.set_xlabel(r"Dartboard index $\varphi^2$", fontsize=24)

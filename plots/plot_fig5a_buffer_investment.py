@@ -1,20 +1,25 @@
-import os, sys
+import os
+import sys
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 os.chdir(_ROOT)  # paths below are relative to the repository root
 os.makedirs("output", exist_ok=True)
-import numpy as np, pandas as pd
 import matplotlib
+import numpy as np
+import pandas as pd
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt, seaborn as sns
+import matplotlib.pyplot as plt
+import seaborn as sns
 
-# Re-plot the buffer-investment panel (Figure 5(a)) from the cached sweep, with the top
+# Re-plot the buffer-investment panel (Figure 5(a)) from the cached sweep, with
+# the top
 # axis fonts enlarged to match the bottom x-axis.
 eps = 0.2
 df = pd.read_csv("results/buffer_investment_results.csv")
-# (name, mu) for the critical-coverage stars; order/labels as in experiments/buffer_investment.py
+# (name, mu) for the critical-coverage stars; order/labels as in
+# experiments/buffer_investment.py
 nets = [
     ("Multi-tier sub", 0.6),
     ("Multi-tier sup", 2.4),
@@ -49,7 +54,8 @@ for k, (name, mu) in enumerate(nets):
     g = d.gamma.values
     R = d.R.values
     ax.plot(g, R, "o-", color=colors[k], label=short.get(name, name))
-    # gamma_target: smallest excess inventory at which resilience reaches the target delta_target
+    # gamma_target: smallest excess inventory at which resilience reaches the
+    # target delta_target
     gt = (
         0.0
         if R[0] >= dtar

@@ -1,14 +1,19 @@
-import os, sys
+import os
+import sys
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 os.chdir(_ROOT)  # paths below are relative to the repository root
 os.makedirs("output", exist_ok=True)
-import numpy as np, networkx as nx, pandas as pd
+import networkx as nx
+import numpy as np
+import pandas as pd
 
-# Convention (matches the manuscript, Sec. 2): A[i,j] = 1 iff there is an edge i -> j,
+# Convention (matches the manuscript, Sec. 2): A[i,j] = 1 iff there is an edge
+# i -> j,
 # i.e. product j requires product i as an input (supplier -> customer). For the
-# Willems data this is sourceStage -> destinationStage (Part -> Manuf -> Retail).
+# Willems data this is sourceStage -> destinationStage (Part -> Manuf ->
+# Retail).
 #   inputs of j    = nonzeros of column j       (in-neighbours)
 #   m  (sourcing requirement) = max in-degree  = max column sum
 #   mu (sourcing influence)   = max out-degree = max row sum
@@ -16,7 +21,7 @@ import numpy as np, networkx as nx, pandas as pd
 # Failures propagate downstream along A (topological order of A itself).
 
 
-def Rbar_y(A, n, y, eps_grid, T=1200, x_grid=None, seed=0):
+def rbar_y(A, n, y, eps_grid, T=1200, x_grid=None, seed=0):
     rng = np.random.default_rng(seed)
     K = A.shape[0]
     Af = np.asarray(A) > 0
@@ -45,7 +50,8 @@ def Rbar_y(A, n, y, eps_grid, T=1200, x_grid=None, seed=0):
     return bestR.mean()
 
 
-# REI proxy (Prop. rei_katz, n=1): max_i [(I - yA)^{-1} 1]_i, Katz centrality on the reverse network G^R.
+# REI proxy (Prop. rei_katz, n=1): max_i [(I - yA)^{-1} 1]_i, Katz centrality
+# on the reverse network G^R.
 def maxkatz(A, y):
     return float(
         np.max(
@@ -92,7 +98,7 @@ if __name__ == "__main__":
             mu = outdeg.max()
             yf = 1.0 / (1e-5 + max(m, mu))
             y = c * yf
-            Rb = Rbar_y(A, n, y, eps_grid)
+            Rb = rbar_y(A, n, y, eps_grid)
             rei = maxkatz(A, y)
             rows.append(
                 dict(c=c, idx=idx, K=K, r=r, m=m, mu=mu, Rbar=Rb, REI=rei)

@@ -1,28 +1,43 @@
-"""Monte Carlo resilience of Willems #1-#3 under correlated failures (data for Figure EC.5, panels a-c).
+"""Monte Carlo resilience of Willems #1-#3 under correlated failures.
 
-Failure model: exchangeable binary failure indicators with marginal x and pairwise correlation rho
-(n suppliers per product, x = supplier failure probability). For rho > 0 they are drawn with
-bindata.rmvbin (thresholded latent multivariate normal); for rho < 0 with the exact exchangeable
-sampler exch_negative below. Both match the marginals and pairwise correlations only; higher-order
-dependence is NOT the Bahadur parameterization used for the bounds (an exchangeable pairwise-only
-Bahadur law on d units is valid only for rho <= 2/d). See Appendix EC.9.5.
+Data for Figure EC.5, panels (a)-(c).
+
+Failure model: exchangeable binary failure indicators with marginal x and
+pairwise correlation rho (n suppliers per product, x = supplier failure
+probability). For rho > 0 they are drawn with bindata.rmvbin (thresholded
+latent multivariate normal); for rho < 0 with the exact exchangeable sampler
+exch_negative below. Both match the marginals and pairwise correlations
+only; higher-order dependence is NOT the Bahadur parameterization used for
+the bounds (an exchangeable pairwise-only Bahadur law on d units is valid
+only for rho <= 2/d). See Appendix EC.9.5.
 
 Modes:
-  correlated_suppliers : the n suppliers of each product are correlated; products independent (within-product).
-  correlated_products  : spontaneous product failures Y_i (marginal x^n) are correlated across the K products;
-                         suppliers within a product independent (between-product).
+  correlated_suppliers : the n suppliers of each product are correlated;
+                         products independent (within-product).
+  correlated_products  : spontaneous product failures Y_i (marginal x^n)
+                         are correlated across the K products; suppliers
+                         within a product independent (between-product).
   correlated_all       : all N = n*K suppliers are correlated (joint).
-The rho grid for each (network, mode) is read from the existing results_correlation_msom_willems.csv,
-so the recomputation is done at exactly the same points as the published figure.
+The rho grid for each (network, mode) is read from the existing
+results_correlation_msom_willems.csv, so the recomputation is done at
+exactly the same points as the published figure.
 """
 
-import os, sys
+import os
+import sys
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 os.chdir(_ROOT)  # paths below are relative to the repository root
 os.makedirs("output", exist_ok=True)
-import numpy as np, networkx as nx, pandas as pd, bindata, time, warnings, sys
+import sys
+import time
+import warnings
+
+import bindata
+import networkx as nx
+import numpy as np
+import pandas as pd
 
 warnings.filterwarnings("ignore")
 
@@ -35,8 +50,10 @@ def load_willems(idx):
     G = nx.from_pandas_edgelist(
         df, "sourceStage", "destinationStage", create_using=nx.DiGraph
     )
-    # sheet edges: sourceStage -> destinationStage (supplier -> customer). Transpose to the code
-    # convention A[i,j]=1 iff product i requires product j (row i = inputs of i).
+    # sheet edges: sourceStage -> destinationStage (supplier -> customer).
+    # Transpose to the code
+    # convention A[i,j]=1 iff product i requires product j (row i = inputs of
+    # i).
     return nx.to_numpy_array(G).astype(float).T
 
 
@@ -62,15 +79,22 @@ def exch_cp(m, rho, size):
 CLIPPED = [
     0,
     0,
-]  # [#calls with rho<0, #calls where the requested rho<0 was infeasible and was clipped]
+    # [#calls with rho<0, #calls where the requested rho<0 was infeasible and
+    # was
+    # clipped]
+]
 
 
 def exch_negative(m, rho, d, T, rng):
     """Exact exchangeable binary vectors (marginal m, pairwise corr rho<0).
-    S = #ones is drawn from a mixture of Binomial(d,m) (rho=0) and the minimum-variance law on
-    {floor(dm), floor(dm)+1}; both have mean dm, so Var(S) is linear in the mixing weight and is set to
-    d m(1-m)(1+(d-1)rho). The S ones are then placed uniformly at random. If the requested variance is
-    below the minimum achievable one (rho infeasible at this m), the most negative feasible rho is used."""
+
+    S = #ones is drawn from a mixture of Binomial(d,m) (rho=0) and the
+    minimum-variance law on {floor(dm), floor(dm)+1}; both have mean dm, so
+    Var(S) is linear in the mixing weight and is set to
+    d m(1-m)(1+(d-1)rho). The S ones are then placed uniformly at random.
+    If the requested variance is below the minimum achievable one (rho
+    infeasible at this m), the most negative feasible rho is used.
+    """
     from scipy.stats import binom
 
     mu = d * m
@@ -125,7 +149,7 @@ def pfun(anc, n, eps, x, rho, rng, T, mode):
     return np.mean(F <= eps * K)
 
 
-def RG(anc, n, eps, rho, mode, T=6000, seed=0):
+def mc_resilience(anc, n, eps, rho, mode, T=6000, seed=0):
     rng = np.random.default_rng(seed)
     K = len(anc)
     lb = 1 - 1.0 / K
@@ -160,7 +184,7 @@ if __name__ == "__main__":
                 old[(old["mode"] == mode) & (old["Network ID"] == idx)].rho
             ):
                 try:
-                    R = RG(anc, n, eps, float(rho), mode)
+                    R = mc_resilience(anc, n, eps, float(rho), mode)
                 except Exception as ex:
                     print(
                         f"  infeasible {mode} #{idx} rho={rho}: {ex}",
@@ -176,7 +200,8 @@ if __name__ == "__main__":
                     }
                 )
             print(
-                f"{mode} #{idx} done ({time.time() - t0:.0f}s); negative-rho draws so far: {CLIPPED[0]}, clipped: {CLIPPED[1]}",
+                f"{mode} #{idx} done ({time.time() - t0:.0f}s); negative-rho "
+                f"draws so far: {CLIPPED[0]}, clipped: {CLIPPED[1]}",
                 flush=True,
             )
     new = pd.DataFrame(rows)

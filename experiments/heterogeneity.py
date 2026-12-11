@@ -1,14 +1,20 @@
-import os, sys
+import os
+import sys
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 os.chdir(_ROOT)  # paths below are relative to the repository root
 os.makedirs("output", exist_ok=True)
-import numpy as np, networkx as nx, pandas as pd, resilience.core as M
 import matplotlib
+import networkx as nx
+import numpy as np
+import pandas as pd
+
+import resilience.core as core
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt, seaborn as sns
+import matplotlib.pyplot as plt
+import seaborn as sns
 
 
 def ancestors(A):
@@ -21,7 +27,7 @@ def ancestors(A):
     ]
 
 
-def mc_R_narr(A, n_arr, eps, T=5000, grid=None, seed=0):
+def mc_resilience_narr(A, n_arr, eps, T=5000, grid=None, seed=0):
     rng = np.random.default_rng(seed)
     K = A.shape[0]
     anc = ancestors(A)
@@ -63,12 +69,15 @@ def load_willems(idx):
     G = nx.from_pandas_edgelist(
         df, "sourceStage", "destinationStage", create_using=nx.DiGraph
     )
-    # sheet edges: sourceStage -> destinationStage (supplier -> customer). Transpose to the code
-    # convention A[i,j]=1 iff product i requires product j (row i = inputs of i).
+    # sheet edges: sourceStage -> destinationStage (supplier -> customer).
+    # Transpose to the code
+    # convention A[i,j]=1 iff product i requires product j (row i = inputs of
+    # i).
     return nx.to_numpy_array(G).astype(float).T
 
 
-# heterogeneous supplier-count vector with given MEAN nbar and a fraction q single-sourced (n=1)
+# heterogeneous supplier-count vector with given MEAN nbar and a fraction q
+# single-sourced (n=1)
 def het_narr(K, nbar, q, seed=0):
     rng = np.random.default_rng(seed)
     n = np.full(K, nbar, float)
@@ -88,17 +97,18 @@ nets = {
     "Multi-tier (w=4,D=20,p=.15)": multitier(4, 20, 0.15, 2),
     "Willems \\#10": load_willems(10),
 }
-# (a) mean effect: homogeneous n in 1..6 ; (b) heterogeneity at fixed mean: q single-sourced
+# (a) mean effect: homogeneous n in 1..6 ; (b) heterogeneity at fixed mean: q
+# single-sourced
 rows = []
 for name, A in nets.items():
     K = A.shape[0]
     for nbar in [1, 2, 3, 4, 5, 6]:
-        Rhom = mc_R_narr(A, np.full(K, nbar), eps, T=4000)
+        Rhom = mc_resilience_narr(A, np.full(K, nbar), eps, T=4000)
         rows.append(dict(net=name, kind="homogeneous", nbar=nbar, q=0, R=Rhom))
     # heterogeneity at fixed mean nbar=4: vary fraction single-sourced
     for q in [0.0, 0.1, 0.25, 0.5]:
         narr = het_narr(K, 4, q, seed=1)
-        Rhet = mc_R_narr(A, narr, eps, T=4000)
+        Rhet = mc_resilience_narr(A, narr, eps, T=4000)
         rows.append(
             dict(
                 net=name,
@@ -113,15 +123,16 @@ df = pd.DataFrame(rows)
 df.to_csv("results/heterogeneity_results.csv", index=False)
 print(df.round(3).to_string(index=False))
 
-# ---------------- figure (seaborn style, matching correlations.ipynb) ----------------
+# ---------------- figure (seaborn style, matching correlations.ipynb)
+# ----------------
 sns.set_theme()
-plt.rc("font", size=M.SMALL_SIZE)
-plt.rc("axes", titlesize=M.SMALL_SIZE)
-plt.rc("axes", labelsize=M.MEDIUM_SIZE)
-plt.rc("xtick", labelsize=M.SMALL_SIZE)
-plt.rc("ytick", labelsize=M.SMALL_SIZE)
-plt.rc("legend", fontsize=0.8 * M.SMALL_SIZE)
-fig, ax = plt.subplots(1, 2, figsize=(2 * M.FIGSIZE, M.FIGSIZE))
+plt.rc("font", size=core.SMALL_SIZE)
+plt.rc("axes", titlesize=core.SMALL_SIZE)
+plt.rc("axes", labelsize=core.MEDIUM_SIZE)
+plt.rc("xtick", labelsize=core.SMALL_SIZE)
+plt.rc("ytick", labelsize=core.SMALL_SIZE)
+plt.rc("legend", fontsize=0.8 * core.SMALL_SIZE)
+fig, ax = plt.subplots(1, 2, figsize=(2 * core.FIGSIZE, core.FIGSIZE))
 short = {
     "Multi-tier (w=4,D=20,p=.15)": "Multi-tier",
     "Willems \\#10": "Network #10 (Willems, 2008)",

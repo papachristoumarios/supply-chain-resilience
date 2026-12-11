@@ -1,14 +1,18 @@
-import os, sys
+import os
+import sys
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _ROOT)
 os.chdir(_ROOT)  # paths below are relative to the repository root
 os.makedirs("output", exist_ok=True)
-import numpy as np, pandas as pd, resilience.core as M
 import matplotlib
+import pandas as pd
+
+import resilience.core as core
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt, seaborn as sns
+import matplotlib.pyplot as plt
+import seaborn as sns
 
 
 def big():
@@ -22,10 +26,11 @@ def big():
     plt.rc("lines", markersize=8, linewidth=2.2)
 
 
-FS = M.FIGSIZE
+FS = core.FIGSIZE
 colors = sns.color_palette()
 
-# Figure EC.4 (a)/(b): heterogeneity panels, re-plotted from results/heterogeneity_results.csv
+# Figure EC.4 (a)/(b): heterogeneity panels, re-plotted from
+# results/heterogeneity_results.csv
 
 dh = pd.read_csv("results/heterogeneity_results.csv")
 short = {
@@ -54,5 +59,6 @@ plt.title(r"Bottlenecks ($n=4$)")
 plt.legend()
 plt.savefig("output/resilience_heterogeneity_b.pdf", bbox_inches="tight")
 print(
-    "saved output/resilience_heterogeneity_a.pdf and output/resilience_heterogeneity_b.pdf (Figure EC.4)"
+    "saved output/resilience_heterogeneity_a.pdf and "
+    "output/resilience_heterogeneity_b.pdf (Figure EC.4)"
 )

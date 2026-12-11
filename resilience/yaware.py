@@ -1,8 +1,14 @@
-import numpy as np, networkx as nx, resilience.core as M
+import networkx as nx
+import numpy as np
+
+import resilience.core as core
 
 
 def mc_resilience_y(A, n, eps, y=1.0, T=4000, grid=None, seed=0):
-    """Fast MC of R_G(eps; y) for a DAG. A[i,j]=1 iff i requires j. Edge retained wp y per trial."""
+    """Fast Monte Carlo estimate of R_G(eps; y) for a DAG.
+
+    A[i,j] = 1 iff i requires j. Each edge is retained w.p. y per trial.
+    """
     rng = np.random.default_rng(seed)
     K = A.shape[0]
     Af = np.asarray(A) > 0
@@ -23,7 +29,8 @@ def mc_resilience_y(A, n, eps, y=1.0, T=4000, grid=None, seed=0):
             zi = ~B[:, i]
             inp = inputs[i]
             if len(inp):
-                # edge j->i retained wp y (per trial, per edge); i needs all retained inputs up
+                # edge j->i retained wp y (per trial, per edge); i needs all
+                # retained inputs up
                 E = rng.random((T, len(inp))) < y
                 ok = ~(E & ~Z[:, inp]).any(1)  # no retained input failed
                 zi = zi & ok
@@ -50,5 +57,5 @@ def two_tier(r, c, m, s=0):
 A = two_tier(6, 30, 2, 3)
 for yy in [1.0, 0.3]:
     f = mc_resilience_y(A, 1, 0.2, y=yy, T=8000)
-    r = M.estimate_resilience(A, "1", 0.2, 8000, y=yy)
+    r = core.estimate_resilience(A, "1", 0.2, 8000, y=yy)
     print(f"validate y={yy}: fast={f:.3f} repo={r:.3f}")
