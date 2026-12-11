@@ -37,8 +37,6 @@ data/          input data (see data/README.md)
 output/        generated figures and tables (not committed)
 ```
 <!-- repo-only -->
-Exploratory scripts and notebooks from earlier revision rounds, including the former interactive
-driver of `main.py`, were removed; restore them with `git checkout pre-archive-removal -- archive/`.
 `build_repro_package.py` builds the anonymized reproducibility package in `../reproducibility_package`.
 <!-- /repo-only -->
 
@@ -73,17 +71,13 @@ it with the version in the paper. `./run_all.sh full` runs them in the right ord
   number of inputs and `mu` the maximum number of customers.
 - Resilience `R_G(eps)` is the largest failure probability at which
   `Pr[#failures <= eps K] >= 1 - 1/K`; `Rbar` averages it over the tolerance grid.
-- The code follows PEP 8 with 79-column lines; check it with `ruff format --check .` and
-  `ruff check .` (`pip install ruff`; configuration in `ruff.toml`). Variables named after the
-  paper's notation (`K`, `D`, `A`, `F`, ...) keep their capitalization.
 
 ## Reproducibility notes
 
 - All simulations use fixed NumPy seeds, so reruns with the same package versions are
-  deterministic. The cached results for Figure 4(d) (`tightness_large_results.csv`) and Figure
-  EC.5 (`results_correlation_msom_willems.csv`) were produced before the global NumPy seed was
-  added to `experiments/tightness_large.py` and `experiments/correlation.py`, so a rerun of those
-  two scripts agrees with the cache up to Monte Carlo error rather than exactly.
+  deterministic. Reruns of `experiments/tightness_large.py` (Figure 4(d)) and
+  `experiments/correlation.py` (Figure EC.5) agree with the cached `tightness_large_results.csv`
+  and `results_correlation_msom_willems.csv` up to Monte Carlo error rather than exactly.
 - `experiments/correlation.py` recomputes at the correlation values stored in
   `results/results_correlation_msom_willems.csv`; keep that file when rerunning. For negative
   correlations that are not feasible for the requested exchangeable law, the sampler uses the most
