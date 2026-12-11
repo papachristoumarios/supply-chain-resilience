@@ -1,0 +1,20 @@
+# PEP 8 style configuration (ruff: https://docs.astral.sh/ruff/).
+#   ruff format .   # format
+#   ruff check .    # lint
+line-length = 79
+target-version = "py312"
+
+[lint]
+select = ["E", "W", "F", "N", "I"]
+ignore = [
+    # Mathematical names follow the paper's notation (K products, D depth,
+    # adjacency matrix A, failure count F, ...), as PEP 8 allows when a
+    # convention already exists.
+    "N803", "N806", "N815", "N816",
+]
+
+[lint.per-file-ignores]
+# Scripts put the repository root on sys.path before importing resilience.
+"experiments/*.py" = ["E402"]
+"plots/*.py" = ["E402"]
+"tables/*.py" = ["E402"]
