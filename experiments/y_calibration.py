@@ -15,7 +15,7 @@ def multitier(w,D,p,s=0):
     return A
 
 eps,n=0.2,1
-# Two Figure-3-style multi-tier configs (fixed width): one supercritical (fragile@y=1), one subcritical (resilient)
+# Two Figure-3-style multi-tier configs (small, fixed width): one strongly supercritical (fragile@y=1), one subcritical (resilient)
 configs=[('Fragile config ($pw=2.4$)', multitier(8,10,0.30,2), 0.30*8),
          ('Resilient config ($pw=0.6$)', multitier(4,20,0.15,2), 0.15*4)]
 ys=np.round(np.linspace(0.05,1.0,20),3)
@@ -28,7 +28,7 @@ for name,A,pw in configs:
 df=pd.DataFrame(rows); df.to_csv('results/y_calibration_results.csv',index=False)
 print(df.pivot(index='y',columns='config',values='R').round(3).to_string())
 for name,A,pw in configs:
-    print(f"{name}: pw={pw:.2f}, critical y*=1/pw={1/pw:.3f}")
+    print(f"{name}: pw={pw:.2f}, critical y*=lambda_eps/pw={-np.log(1-eps)/eps/pw:.3f}")
 
 # figure
 sns.set_theme()
@@ -40,7 +40,7 @@ colors=sns.color_palette()
 for k,(name,A,pw) in enumerate(configs):
     d=df[df.config==name]
     plt.plot(d.y, d.R, marker='o', color=colors[k], label=name)
-    ystar=1/pw
+    ystar=-np.log(1-eps)/eps/pw  # lambda_eps/(pr)
     if ystar<=1: plt.axvline(ystar, ls='--', color=colors[k], alpha=0.7)
 plt.xlabel('Edge-retention $y$'); plt.ylabel(r'$\hat R_G(\varepsilon)$')
 plt.title('Resilience vs. decoupling'); plt.ylim(bottom=0); plt.legend()
