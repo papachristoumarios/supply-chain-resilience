@@ -21,7 +21,7 @@ configs=[('Fragile config ($pw=2.4$)', multitier(8,10,0.30,2), 0.30*8),
 ys=np.round(np.linspace(0.05,1.0,20),3)
 rows=[]
 for name,A,pw in configs:
-    ystar=1.0/pw
+    ystar=-np.log(1-eps)/eps/pw  # lambda_eps/(pr), Theorem EC.7
     for y in ys:
         R=mc_resilience_y(A,n,eps,y=y,T=4000)
         rows.append(dict(config=name,y=y,R=R,ystar=ystar,pw=pw))

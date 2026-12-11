@@ -15,7 +15,8 @@ plt.figure(figsize=(M.FIGSIZE,M.FIGSIZE))
 for k,(cfg,lab) in enumerate(configs):
     d=df[df.config==cfg].sort_values('y')
     plt.plot(d.y, d.R, 'o-', color=colors[k], label=lab)
-    ystar=float(d.ystar.iloc[0])
+    # critical decoupling y* = lambda_eps/(pr), lambda_eps = -log(1-eps)/eps (Theorem EC.7), eps = 0.2
+    ystar=-np.log(1-0.2)/0.2/float(d.pw.iloc[0])
     if ystar<=1: plt.axvline(ystar, ls='--', color=colors[k], alpha=0.7)
 plt.xlabel(r'Structural decoupling $y$'); plt.ylabel(r'$\hat R_G(\varepsilon)$')
 plt.title('Effect of decoupling'); plt.ylim(bottom=0); plt.legend()
