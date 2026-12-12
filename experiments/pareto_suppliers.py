@@ -44,39 +44,60 @@ def load_willems(idx):
     return nx.to_numpy_array(G).astype(float).T
 
 
-def pareto_n(K, alpha, rng):
-    """n_i = floor(Pareto Type I(x_min=1, alpha)) >= 1;  P(n=1)=1-2^-alpha."""
-    return np.floor(rng.random(K) ** (-1.0 / alpha)).astype(np.int64)
+def pareto_n(V, alpha):
+    """n_i = floor(Pareto Type I(x_min=1, alpha)) >= 1;  P(n=1)=1-2^-alpha.
 
-
-def mc_resilience_het(A, n_arr, eps, T=1500, seed=0):
-    """R_G(eps) at y=1 with heterogeneous supplier counts.
-
-    Product i fails spontaneously w.p. x^{n_i}, then the failure cascades.
+    Uses fixed uniforms V (one per product), so changing alpha only moves
+    products across integer thresholds. Kept as float to avoid integer
+    overflow in the heavy tail.
     """
-    rng = np.random.default_rng(seed)
+    return np.floor(V ** (-1.0 / alpha))
+
+
+def critical_x_het(A, n_arr, eps, T, seed, batch):
+    """Per-scenario critical x at y=1 with heterogeneous supplier counts.
+
+    A scenario fixes one uniform U_i per product; product i fails
+    spontaneously at x iff U_i < x^{n_i}, i.e. iff tau_i = U_i^{1/n_i} < x
+    (equivalent to all n_i suppliers failing). Batch b is drawn from
+    default_rng([seed, b]), so every alpha, every supplier-count draw and
+    every x reuse the same T scenarios (common random numbers). Product i
+    fails iff theta_i < x with theta_i = min(tau_i, min over inputs of
+    theta_j); the scenario has at most eps*K failures iff x <= the
+    (floor(eps*K)+1)-th smallest theta.
+    """
     K = A.shape[0]
     Af = np.asarray(A) > 0
     G = nx.from_numpy_array(Af.T.astype(int), create_using=nx.DiGraph)
     topo = list(nx.topological_sort(G))
     inputs = [np.where(Af[i])[0] for i in range(K)]
-    conf = 1 - 1.0 / K
-    best = 0.0
-    for x in np.linspace(1e-3, 1.0, 200):
-        u = x**n_arr  # per-product spontaneous-failure prob
-        B = rng.random((T, K)) < u
-        Z = np.ones((T, K), bool)
-        for i in topo:
-            zi = ~B[:, i]
-            inp = inputs[i]
-            if len(inp):
-                zi = zi & Z[:, inp].all(1)
-            Z[:, i] = zi
-        if np.mean((K - Z.sum(1)) <= eps * K) >= conf:
-            best = x
-        else:
-            break
-    return best
+    m = int(np.floor(eps * K))
+    xs = np.empty(T)
+    for b0 in range(0, T, batch):
+        B = min(batch, T - b0)
+        U = np.random.default_rng([seed, b0]).random((B, K))
+        theta = U ** (1.0 / n_arr)[None, :]
+        for i in topo:  # suppliers before customers
+            if len(inputs[i]):
+                theta[:, i] = np.minimum(
+                    theta[:, i], theta[:, inputs[i]].min(1)
+                )
+        xs[b0 : b0 + B] = np.partition(theta, m, axis=1)[:, m]
+    return xs
+
+
+def mc_resilience_het(A, n_arr, eps, T=100_000, seed=0, batch=5_000):
+    """R_G(eps) at y=1 with heterogeneous supplier counts.
+
+    Product i fails spontaneously w.p. x^{n_i}, then the failure cascades.
+    Returns the largest x with Pr[failures <= eps*K] >= 1 - 1/K over the
+    fixed set of T scenarios (see critical_x_het), computed exactly rather
+    than on a grid of x values.
+    """
+    K = A.shape[0]
+    xs = np.sort(critical_x_het(A, n_arr, eps, T, seed, batch))
+    k = int(np.ceil((1 - 1.0 / K) * T))  # need >= k scenarios with x <= x*
+    return float(min(xs[T - k], 1.0))
 
 
 import time
@@ -89,17 +110,19 @@ nets = [
     ("Willems #30", load_willems(30)),
 ]
 alphas = np.round(np.linspace(0.5, 4.0, 11), 3)
-NDRAW, T = 6, 1500
+NDRAW, T = 6, 100_000  # supplier-count draws; failure scenarios
 rows = []
 for name, A in nets:
     t0 = time.time()
     K = A.shape[0]
+    # fixed supplier-count uniforms (one row per draw) and one fixed set of
+    # T failure scenarios (seed 0), shared by every alpha
+    V = np.random.default_rng(1).random((NDRAW, K))
     for a in alphas:
-        rng = np.random.default_rng(int(a * 1000))
         R = np.mean(
             [
-                mc_resilience_het(A, pareto_n(K, a, rng), eps, T=T, seed=s)
-                for s in range(NDRAW)
+                mc_resilience_het(A, pareto_n(V[d], a), eps, T=T)
+                for d in range(NDRAW)
             ]
         )
         rows.append(
