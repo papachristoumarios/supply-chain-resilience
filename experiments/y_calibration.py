@@ -42,7 +42,8 @@ rows = []
 for name, A, pw in configs:
     ystar = -np.log(1 - eps) / eps / pw  # lambda_eps/(pr), Theorem EC.7
     for y in ys:
-        R = mc_resilience_y(A, n, eps, y=y, T=4000)
+        # one fixed set of 100,000 scenarios (seed 0) for every y
+        R = mc_resilience_y(A, n, eps, y=y)
         rows.append(dict(config=name, y=y, R=R, ystar=ystar, pw=pw))
 df = pd.DataFrame(rows)
 df.to_csv("results/y_calibration_results.csv", index=False)
