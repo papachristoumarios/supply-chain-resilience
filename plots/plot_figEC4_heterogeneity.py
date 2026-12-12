@@ -52,7 +52,11 @@ big()
 plt.figure(figsize=(FS, FS))
 for name in nets:
     h = dh[(dh.net == name) & (dh.kind == "hetero(mean=4)")]
-    plt.plot(h.q, h.R, "s-", label=short[name])
+    (line,) = plt.plot(h.q, h.R, "s-", label=short[name])
+    # 10th-90th percentile over random choices of single-sourced products
+    plt.fill_between(
+        h.q, h.R_p10, h.R_p90, color=line.get_color(), alpha=0.2, lw=0
+    )
 plt.xlabel("Frac. single-sourced")
 plt.ylabel(r"$\hat R_G(\varepsilon)$")
 plt.title(r"Bottlenecks ($n=4$)")

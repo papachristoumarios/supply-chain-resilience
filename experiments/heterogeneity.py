@@ -11,42 +11,11 @@ import numpy as np
 import pandas as pd
 
 import resilience.core as core
+from resilience.yaware import mc_resilience_y
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import seaborn as sns
-
-
-def ancestors(A):
-    G = nx.from_numpy_array(
-        (np.asarray(A).T > 0).astype(int), create_using=nx.DiGraph
-    )
-    return [
-        np.array(sorted(nx.ancestors(G, i) | {i}), dtype=int)
-        for i in range(A.shape[0])
-    ]
-
-
-def mc_resilience_narr(A, n_arr, eps, T=5000, grid=None, seed=0):
-    rng = np.random.default_rng(seed)
-    K = A.shape[0]
-    anc = ancestors(A)
-    n_arr = np.asarray(n_arr, float)
-    if grid is None:
-        grid = np.linspace(1e-4, 1.0, 200)
-    conf = 1 - 1.0 / K
-    best = 0.0
-    for x in grid:
-        u = x**n_arr
-        B = rng.random((T, K)) < u
-        F = np.zeros(T, int)
-        for i in range(K):
-            F += B[:, anc[i]].any(1)
-        if np.mean(F <= eps * K) >= conf:
-            best = x
-        else:
-            break
-    return best
 
 
 def multitier(w, D, p, s=0):
@@ -78,21 +47,24 @@ def load_willems(idx):
 
 # heterogeneous supplier-count vector with given MEAN nbar and a fraction q
 # single-sourced (n=1)
+# The single-sourced products are the first k of one fixed random ordering,
+# so the bottleneck set only grows with q.
 def het_narr(K, nbar, q, seed=0):
-    rng = np.random.default_rng(seed)
+    perm = np.random.default_rng(seed).permutation(K)
     n = np.full(K, nbar, float)
     if q > 0:
         k = int(round(q * K))
-        idx = rng.choice(K, k, replace=False)
+        idx = perm[:k]
         n[idx] = 1
         # raise the rest so the mean stays nbar
-        rest = [i for i in range(K) if i not in idx]
-        if rest:
+        rest = perm[k:]
+        if len(rest):
             n[rest] = (nbar * K - k * 1) / len(rest)
     return np.maximum(np.round(n).astype(int), 1)
 
 
 eps = 0.2
+NORD = 50  # random choices of the single-sourced products (panel b)
 nets = {
     "Multi-tier (w=4,D=20,p=.15)": multitier(4, 20, 0.15, 2),
     "Willems \\#10": load_willems(10),
@@ -103,20 +75,32 @@ rows = []
 for name, A in nets.items():
     K = A.shape[0]
     for nbar in [1, 2, 3, 4, 5, 6]:
-        Rhom = mc_resilience_narr(A, np.full(K, nbar), eps, T=4000)
+        # one fixed set of 100,000 scenarios (seed 0) for every case:
+        # product i fails spontaneously iff U_i < x^{n_i}; y = 1
+        Rhom = mc_resilience_y(A, np.full(K, nbar), eps, y=1.0)
         rows.append(dict(net=name, kind="homogeneous", nbar=nbar, q=0, R=Rhom))
-    # heterogeneity at fixed mean nbar=4: vary fraction single-sourced
+    # heterogeneity at fixed mean nbar=4: vary fraction single-sourced.
+    # Resilience depends strongly on WHICH products are single-sourced, so
+    # average over NORD random orderings (seeds 0..NORD-1) and keep the
+    # 10th/90th percentiles; every ordering uses the same fixed scenarios.
     for q in [0.0, 0.1, 0.25, 0.5]:
-        narr = het_narr(K, 4, q, seed=1)
-        Rhet = mc_resilience_narr(A, narr, eps, T=4000)
+        Rs = np.array(
+            [
+                mc_resilience_y(A, het_narr(K, 4, q, seed=s), eps, y=1.0)
+                for s in range(NORD)
+            ]
+        )
+        narr = het_narr(K, 4, q, seed=0)  # mean and min do not depend on seed
         rows.append(
             dict(
                 net=name,
                 kind="hetero(mean=4)",
                 nbar=narr.mean(),
                 q=q,
-                R=Rhet,
+                R=float(Rs.mean()),
                 nmin=int(narr.min()),
+                R_p10=float(np.percentile(Rs, 10)),
+                R_p90=float(np.percentile(Rs, 90)),
             )
         )
 df = pd.DataFrame(rows)
@@ -141,7 +125,10 @@ for name, A in nets.items():
     d = df[(df.net == name) & (df.kind == "homogeneous")]
     ax[0].plot(d.nbar, d.R, marker="o", label=short[name])
     h = df[(df.net == name) & (df.kind == "hetero(mean=4)")]
-    ax[1].plot(h.q, h.R, marker="s", label=short[name])
+    (line,) = ax[1].plot(h.q, h.R, marker="s", label=short[name])
+    ax[1].fill_between(
+        h.q, h.R_p10, h.R_p90, color=line.get_color(), alpha=0.2, lw=0
+    )
 ax[0].set_xlabel("Suppliers per product $n$")
 ax[0].set_ylabel(r"$\hat R_G(\varepsilon)$")
 ax[0].set_title("(a) Homogeneous multi-sourcing")
