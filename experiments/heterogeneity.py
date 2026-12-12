@@ -64,14 +64,14 @@ def het_narr(K, nbar, q, seed=0):
 
 
 eps = 0.2
-NORD = 50  # random choices of the single-sourced products (panel b)
+NORD = 500  # random choices of the single-sourced products (panel b)
 nets = {
     "Multi-tier (w=4,D=20,p=.15)": multitier(4, 20, 0.15, 2),
     "Willems \\#10": load_willems(10),
 }
 # (a) mean effect: homogeneous n in 1..6 ; (b) heterogeneity at fixed mean: q
 # single-sourced
-rows = []
+rows, draws = [], []
 for name, A in nets.items():
     K = A.shape[0]
     for nbar in [1, 2, 3, 4, 5, 6]:
@@ -81,15 +81,21 @@ for name, A in nets.items():
         rows.append(dict(net=name, kind="homogeneous", nbar=nbar, q=0, R=Rhom))
     # heterogeneity at fixed mean nbar=4: vary fraction single-sourced.
     # Resilience depends strongly on WHICH products are single-sourced, so
-    # average over NORD random orderings (seeds 0..NORD-1) and keep the
-    # 10th/90th percentiles; every ordering uses the same fixed scenarios.
+    # average over NORD random orderings (seeds 0..NORD-1) and report a 95%
+    # confidence interval for the mean; every ordering uses the same fixed
+    # scenarios. Per-ordering results go to heterogeneity_draws.csv.
     for q in [0.0, 0.1, 0.25, 0.5]:
-        Rs = np.array(
-            [
-                mc_resilience_y(A, het_narr(K, 4, q, seed=s), eps, y=1.0)
-                for s in range(NORD)
-            ]
-        )
+        if q == 0:  # no single-sourced products: all orderings coincide
+            Rs = np.full(NORD, mc_resilience_y(A, het_narr(K, 4, 0), eps))
+        else:
+            Rs = np.array(
+                [
+                    mc_resilience_y(A, het_narr(K, 4, q, seed=s), eps, y=1.0)
+                    for s in range(NORD)
+                ]
+            )
+        draws += [dict(net=name, q=q, seed=s, R=r) for s, r in enumerate(Rs)]
+        half = 1.96 * Rs.std(ddof=1) / np.sqrt(NORD)
         narr = het_narr(K, 4, q, seed=0)  # mean and min do not depend on seed
         rows.append(
             dict(
@@ -99,12 +105,13 @@ for name, A in nets.items():
                 q=q,
                 R=float(Rs.mean()),
                 nmin=int(narr.min()),
-                R_p10=float(np.percentile(Rs, 10)),
-                R_p90=float(np.percentile(Rs, 90)),
+                R_ci_lo=float(Rs.mean() - half),
+                R_ci_hi=float(Rs.mean() + half),
             )
         )
 df = pd.DataFrame(rows)
 df.to_csv("results/heterogeneity_results.csv", index=False)
+pd.DataFrame(draws).to_csv("results/heterogeneity_draws.csv", index=False)
 print(df.round(3).to_string(index=False))
 
 # ---------------- figure (seaborn style, matching correlations.ipynb)
@@ -127,7 +134,7 @@ for name, A in nets.items():
     h = df[(df.net == name) & (df.kind == "hetero(mean=4)")]
     (line,) = ax[1].plot(h.q, h.R, marker="s", label=short[name])
     ax[1].fill_between(
-        h.q, h.R_p10, h.R_p90, color=line.get_color(), alpha=0.2, lw=0
+        h.q, h.R_ci_lo, h.R_ci_hi, color=line.get_color(), alpha=0.2, lw=0
     )
 ax[0].set_xlabel("Suppliers per product $n$")
 ax[0].set_ylabel(r"$\hat R_G(\varepsilon)$")
