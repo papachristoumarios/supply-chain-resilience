@@ -50,7 +50,7 @@ output/        generated figures and tables (not committed)
 | Figure 5(a) | `experiments/buffer_investment.py` | `plots/plot_fig5a_buffer_investment.py` | `buffer_investment_results.csv` |
 | Figure 5(b) | `experiments/pareto_suppliers.py` | `plots/plot_fig5b_pareto_suppliers.py` | `pareto_suppliers_results.csv` |
 | Figure 5(c) | `experiments/specialization.py` | `plots/plot_fig5c_specialization.py` | `specialization_results.csv` |
-| Figure EC.4 | `experiments/heterogeneity.py` | `plots/plot_figEC4_heterogeneity.py` | `heterogeneity_results.csv` |
+| Figure EC.4 | `experiments/heterogeneity.py` | `plots/plot_figEC4_heterogeneity.py` | `heterogeneity_results.csv` (per-draw values in `heterogeneity_draws.csv`) |
 | Figure EC.5 (a)–(c) | `experiments/correlation.py` | `plots/plot_figEC5_correlation.py` | `results_correlation_msom_willems.csv` |
 | Figure EC.5 (d) | `experiments/effective_bounds.py` | `plots/plot_figEC5_correlation.py` | `effective_bounds_data.csv` |
 | Table 1, columns (1)–(2) | `tables/table1_structural.py` (simulates if cache is absent) | `tables/table1_structural.py` | `raw_products_results.csv` |
