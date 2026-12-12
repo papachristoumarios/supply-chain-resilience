@@ -53,7 +53,51 @@ def topo_inputs(A):
     return list(nx.topological_sort(G)), [np.where(Af[i])[0] for i in range(K)]
 
 
-def resilience_spec(A, topo, inputs, n, phi, L, h, mode, T=1200, seed=0):
+def critical_x(A, topo, inputs, n, phi, L, h, mode, T, seed, batch):
+    """Per-scenario critical failure probability under a fixed scenario set.
+
+    A scenario fixes, for every supplier, a uniform W (independent mode), a
+    uniform U and a region index R (supplier sits in its product's home
+    region iff U < phi, else in region R), and, for every region, a uniform V
+    (region struck iff V < x). Batch b is drawn from default_rng([seed, b]),
+    so every phi, every x and both modes reuse the same T scenarios (common
+    random numbers).
+
+    A supplier fails at x iff its uniform (W, or V of its region) is < x; a
+    product fails spontaneously iff all n suppliers fail, i.e. iff
+    tau_i = max over its suppliers < x, and fails iff tau_j < x for some j in
+    {i} or its ancestors (cascade at y=1), i.e. iff theta_i < x with
+    theta_i = min(tau_i, min over inputs of theta_j). The scenario has at
+    most eps*K failures iff x <= the (floor(eps*K)+1)-th smallest theta.
+    """
+    K = A.shape[0]
+    m = int(np.floor(eps * K))
+    xs = np.empty(T)
+    for b0 in range(0, T, batch):
+        B = min(batch, T - b0)
+        rng = np.random.default_rng([seed, b0])
+        W = rng.random((B, K, n))
+        U = rng.random((B, K, n))
+        R = rng.integers(0, L, (B, K, n))
+        V = rng.random((B, L))
+        if mode == "independent":
+            tau = W.max(2)
+        else:
+            loc = np.where(U < phi, h[None, :, None], R).reshape(B, K * n)
+            tau = np.take_along_axis(V, loc, 1).reshape(B, K, n).max(2)
+        theta = tau
+        for i in topo:  # suppliers before customers
+            if len(inputs[i]):
+                theta[:, i] = np.minimum(
+                    theta[:, i], theta[:, inputs[i]].min(1)
+                )
+        xs[b0 : b0 + B] = np.partition(theta, m, axis=1)[:, m]
+    return xs
+
+
+def resilience_spec(
+    A, topo, inputs, n, phi, L, h, mode, T=100_000, seed=0, batch=2_000
+):
     """Resilience under region shocks at specialization level phi.
 
     Compares region shocks (mode='regional') with location-blind independent
@@ -61,35 +105,17 @@ def resilience_spec(A, topo, inputs, n, phi, L, h, mode, T=1200, seed=0):
     supplier sits in the home region w.p. phi, else in a random region. A
     region is struck w.p. x; a supplier fails iff its region is struck.
     Product fails iff all n suppliers fail; then cascade at y=1.
+
+    Returns the largest x with Pr[failures <= eps*K] >= 1 - 1/K over the
+    fixed set of T scenarios (see critical_x), computed exactly rather than
+    on a grid of x values.
     """
-    rng = np.random.default_rng(seed)
     K = A.shape[0]
-    conf = 1 - 1.0 / K
-    best = 0.0
-    ar = np.arange(T)
-    for x in np.linspace(1e-3, 1.0, 200):
-        if mode == "independent":
-            B = (rng.random((T, K, n)) < x).all(2)
-        else:
-            loc = np.where(
-                rng.random((T, K, n)) < phi,
-                h[None, :, None],
-                rng.integers(0, L, (T, K, n)),
-            )
-            shock = rng.random((T, L)) < x
-            B = shock[ar[:, None, None], loc].all(2)
-        S = np.ones((T, K), bool)
-        for i in topo:
-            zi = ~B[:, i]
-            inp = inputs[i]
-            if len(inp):
-                zi = zi & S[:, inp].all(1)
-            S[:, i] = zi
-        if np.mean((K - S.sum(1)) <= eps * K) >= conf:
-            best = x
-        else:
-            break
-    return best
+    xs = np.sort(
+        critical_x(A, topo, inputs, n, phi, L, h, mode, T, seed, batch)
+    )
+    k = int(np.ceil((1 - 1.0 / K) * T))  # need >= k scenarios with x <= x*
+    return float(min(xs[T - k], 1.0))
 
 
 if "--test" in sys.argv:
@@ -102,26 +128,9 @@ if "--test" in sys.argv:
         L = 2 * K
         h = np.arange(K) % L
         topo, inp = topo_inputs(A)
-        ind = np.mean(
-            [
-                resilience_spec(
-                    A, topo, inp, N, 0, L, h, "independent", seed=s
-                )
-                for s in range(3)
-            ]
-        )
+        ind = resilience_spec(A, topo, inp, N, 0, L, h, "independent")
         reg = {
-            p: round(
-                np.mean(
-                    [
-                        resilience_spec(
-                            A, topo, inp, N, p, L, h, "regional", seed=s
-                        )
-                        for s in range(3)
-                    ]
-                ),
-                3,
-            )
+            p: round(resilience_spec(A, topo, inp, N, p, L, h, "regional"), 3)
             for p in [0.0, 0.5, 1.0]
         }
         print(f"{nm}: K={K} L={L} indep(flat)={ind:.3f} | regional {reg}")
@@ -147,19 +156,10 @@ for name, A in nets:
     G = max(K // 6, 4)
     h = np.arange(K) % G
     topo, inp = topo_inputs(A)
-    ind = np.mean(
-        [
-            resilience_spec(A, topo, inp, N, 0.0, L, h, "independent", seed=s)
-            for s in range(3)
-        ]
-    )
+    # one fixed set of 100,000 scenarios (seed 0) for every phi and mode
+    ind = resilience_spec(A, topo, inp, N, 0.0, L, h, "independent")
     for p in phis:
-        reg = np.mean(
-            [
-                resilience_spec(A, topo, inp, N, p, L, h, "regional", seed=s)
-                for s in range(3)
-            ]
-        )
+        reg = resilience_spec(A, topo, inp, N, p, L, h, "regional")
         rows.append(
             dict(
                 net=name,
