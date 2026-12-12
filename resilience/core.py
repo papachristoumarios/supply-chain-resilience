@@ -184,11 +184,12 @@ def estimate_resilience(
 
     lo = 0
     x = np.linspace(x_lo, 1, 100)
-    hi = np.searchsorted(x, x_hi)
+    hi = min(np.searchsorted(x, x_hi), len(x) - 1)
 
     lb = 1 - 1 / K
 
-    while lo < hi:
+    best = 0  # x[0] = x_lo; returned if no grid point passes
+    while lo <= hi:
         mid = (lo + hi) // 2
         p_est, _ = estimate(
             A,
@@ -210,9 +211,10 @@ def estimate_resilience(
         if p_est < lb:
             hi = mid - 1
         else:
+            best = mid  # largest grid point found safe so far
             lo = mid + 1
 
-    return x[mid]
+    return x[best]
 
 
 def estimate_resilience_auc(
@@ -398,7 +400,7 @@ def resilience_lb_lp(A, eps, y, n):
     ]  # dual of number_of_failures_lp (code convention)
 
     prob = cp.Problem(objective, constraints)
-    result = ((1 - eps) / prob.solve()) ** (1 / int(n))
+    result = (eps / prob.solve()) ** (1 / int(n))
 
     gamma_dict = {i: gamma.value[i] for i in range(K)}
 
